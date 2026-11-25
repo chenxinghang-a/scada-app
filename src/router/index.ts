@@ -41,7 +41,7 @@ const router = createRouter({
           path: 'control',
           name: 'Control',
           component: () => import('@/views/Control.vue'),
-          meta: { title: '设备控制', icon: 'Switch', roles: ['admin', 'engineer'] },
+          meta: { title: '设备控制', icon: 'Switch', roles: ['admin', 'engineer', 'operator'] },
         },
         {
           path: 'history',

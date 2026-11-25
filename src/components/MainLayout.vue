@@ -24,7 +24,7 @@
           <el-icon><Monitor /></el-icon>
           <template #title>设备管理</template>
         </el-menu-item>
-        <el-menu-item index="/control" v-if="canAccess(['admin','engineer'])">
+        <el-menu-item index="/control" v-if="canAccess(['admin','engineer','operator'])">
           <el-icon><Switch /></el-icon>
           <template #title>设备控制</template>
         </el-menu-item>

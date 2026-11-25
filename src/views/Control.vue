@@ -8,13 +8,17 @@
           {{ eStop.reason || '未提供原因' }}{{ eStop.time ? ' · ' + eStop.time : '' }}
         </span>
       </div>
-      <el-button class="btn-estop-reset" @click="resetEStop">重置急停</el-button>
+      <el-button class="btn-estop-reset" :disabled="!canControl" @click="resetEStop">重置急停</el-button>
     </div>
 
     <!-- 权限提示 -->
     <div v-if="!canControl" class="panel notice notice--warning">
       <span class="notice__mark" aria-hidden="true">!</span>
-      <span>当前角色无控制权限，仅管理员和工程师可执行控制操作</span>
+      <span>{{
+        isOperator
+          ? '当前角色（操作员）仅可执行紧急停止；写入、联锁旁路与配方控制需管理员或工程师权限'
+          : '当前角色无控制权限，仅管理员和工程师可执行控制操作'
+      }}</span>
     </div>
 
     <!-- 安全区：急停 / 联锁 / 设备健康 -->
@@ -30,6 +34,7 @@
             type="button"
             class="estop-btn"
             :class="{ 'estop-btn--active': eStop.active }"
+            :disabled="!canEStop"
             @click="triggerEStop"
           >
             <span class="estop-btn__label">{{ eStop.active ? '已激活' : '急停' }}</span>
@@ -65,12 +70,50 @@
                 v-if="il.status !== 'bypassed'"
                 class="btn-bypass"
                 size="small"
+                :disabled="!canControl || pendingInterlocks.has(il.id)"
                 @click="bypassInterlock(il.id)"
               >旁路</el-button>
-              <el-button v-else type="success" size="small" plain @click="restoreInterlock(il.id)">恢复</el-button>
+              <el-button
+                v-else
+                type="success"
+                size="small"
+                plain
+                :disabled="!canControl || pendingInterlocks.has(il.id)"
+                @click="restoreInterlock(il.id)"
+              >恢复</el-button>
             </div>
           </div>
           <el-empty v-if="interlocks.length === 0" description="暂无联锁规则" :image-size="70" />
+          <div v-if="pendingBypasses.length > 0" class="pending-bypasses">
+            <div class="pending-bypasses__title">待双人审批旁路请求（{{ pendingBypasses.length }}）</div>
+            <div v-for="req in pendingBypasses" :key="req.request_id" class="pending-bypass-item">
+              <div class="il-info">
+                <div class="il-name">
+                  {{ req.interlock_id }} · 单号 {{ req.request_id }}
+                </div>
+                <div class="il-desc">
+                  申请人: {{ req.requested_by }} · 原因: {{ req.reason || '维护' }} ·
+                  审批进度 {{ req.approvals ?? 0 }}/{{ req.required ?? 1 }} ·
+                  剩余 {{ Math.max(0, Math.ceil((req.expires_in ?? 0) / 60)) }} 分钟
+                </div>
+              </div>
+              <div class="il-actions">
+                <el-button
+                  type="primary"
+                  size="small"
+                  :disabled="!canControl || req.requested_by === authStore.user?.username || pendingInterlocks.has(req.request_id)"
+                  @click="approveBypassRequest(req.request_id)"
+                >批准</el-button>
+                <el-button
+                  type="danger"
+                  size="small"
+                  plain
+                  :disabled="!canControl || pendingInterlocks.has(req.request_id)"
+                  @click="rejectBypassRequest(req.request_id)"
+                >拒绝</el-button>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -166,16 +209,16 @@
             <el-select v-model="recipe.key" placeholder="选择配方" size="default" style="width:180px">
               <el-option v-for="r in recipe.list" :key="r.key" :label="r.name" :value="r.key" />
             </el-select>
-            <el-button type="primary" :loading="recipe.busy" :disabled="!recipe.key || !recipe.deviceId" @click="startRecipe">启动</el-button>
-            <el-button :loading="recipe.busy" :disabled="!recipe.running" @click="stopRecipe">停止</el-button>
+            <el-button type="primary" :loading="recipe.busy" :disabled="!canControl || !recipe.key || !recipe.deviceId" @click="startRecipe">启动</el-button>
+            <el-button :loading="recipe.busy" :disabled="!canControl || !recipe.running" @click="stopRecipe">停止</el-button>
           </div>
           <div v-if="recipe.status" class="recipe-status">
             <span class="recipe-chip">配方 {{ recipe.status.recipe || recipe.key }}</span>
             <span v-if="recipe.status.phase" class="recipe-chip">阶段 {{ recipe.status.phase }}</span>
-            <span v-if="recipe.status.phase_index != null && recipe.status.phase_count" class="recipe-chip">
-              {{ recipe.status.phase_index + 1 }} / {{ recipe.status.phase_count }}
+            <span v-if="recipe.status.phase_index != null && recipe.status.total_phases" class="recipe-chip">
+              {{ recipe.status.phase_index + 1 }} / {{ recipe.status.total_phases }}
             </span>
-            <span v-if="recipe.status.elapsed_seconds != null" class="recipe-chip">已运行 {{ Math.round(recipe.status.elapsed_seconds) }}s</span>
+            <span v-if="recipe.status.elapsed != null" class="recipe-chip">已运行 {{ Math.round(recipe.status.elapsed) }}s</span>
           </div>
           <div v-else class="recipe-empty">配方由后端多阶段模拟器驱动：选设备与配方后启动，运行中可随时停止。</div>
         </div>
@@ -285,6 +328,7 @@ import { ref, onMounted, onUnmounted, reactive, computed, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { devicesApi, controlApi, type Device, type Register } from '@/api'
 import { describeWriteResult } from '@/utils/writeResult'
+import { describeBypassResult, normalizeRecipeStatus } from '@/utils/controlStatus'
 import { useAuthStore } from '@/stores/auth'
 import { showActionError, ensureControlOk } from '@/utils/error'
 
@@ -294,6 +338,7 @@ const devices = ref<Device[]>([])
 const currentRegisters = ref<Register[]>([])
 const coilRegisters = ref<Register[]>([])
 const interlocks = ref<any[]>([])
+const pendingBypasses = ref<any[]>([])
 
 // 配方运行：后端 采集层/recipe_simulator 有多阶段配方（发酵 / 注塑），
 // 但前端此前**只有 API 声明、没有任何入口** —— 功能在后端做完了，界面上找不到。
@@ -322,8 +367,9 @@ async function refreshRecipeStatus() {
   if (!recipe.deviceId) { recipe.running = false; recipe.status = null; return }
   try {
     const s = await controlApi.getRecipeStatus(recipe.deviceId) as any
-    recipe.running = !!s?.running
-    recipe.status = s?.running ? s : null
+    const normalized = normalizeRecipeStatus(s)
+    recipe.running = !!normalized?.running
+    recipe.status = normalized?.running ? normalized : null
   } catch { recipe.running = false; recipe.status = null }
 }
 
@@ -331,24 +377,24 @@ async function startRecipe() {
   if (!recipe.key || !recipe.deviceId) return
   recipe.busy = true
   try {
-    const r = await controlApi.startRecipe(recipe.key, recipe.deviceId) as any
-    ensureControlOk(r)
-    ElMessage.success(`配方已启动：${r?.device || recipe.deviceId}`)
-    recipe.status = r?.status || null
+    const res = await controlApi.startRecipe(recipe.key, recipe.deviceId) as any
+    ensureControlOk(res)
+    ElMessage.success(`配方已启动：${res?.device || recipe.deviceId}`)
+    recipe.status = normalizeRecipeStatus(res?.status) || { running: true, recipe: recipe.key }
     recipe.running = true
-  } catch (e: any) { showActionError(e, '配方启动失败') }
+  } catch (e: any) { showActionError('启动配方', e) }
   finally { recipe.busy = false }
 }
 
 async function stopRecipe() {
   recipe.busy = true
   try {
-    const r = await controlApi.stopRecipe(recipe.deviceId) as any
-    ensureControlOk(r)
+    const res = await controlApi.stopRecipe(recipe.deviceId) as any
+    ensureControlOk(res)
     ElMessage.success('配方已停止')
     recipe.running = false
     recipe.status = null
-  } catch (e: any) { showActionError(e, '配方停止失败') }
+  } catch (e: any) { showActionError('停止配方', e) }
   finally { recipe.busy = false }
 }
 const deviceHealth = ref<any[]>([])
@@ -418,6 +464,8 @@ watch(() => coilForm.device_id, async (deviceId) => {
 })
 
 const canControl = computed(() => authStore.isAdmin || authStore.isEngineer)
+const isOperator = computed(() => authStore.user?.role === 'operator')
+const canEStop = computed(() => canControl.value || isOperator.value)
 
 let statusTimer: ReturnType<typeof setInterval>
 
@@ -506,7 +554,15 @@ async function loadSafetyStatus() {
       connected: h.connected ?? h.status === 'connected',
       response_time: h.avg_response_ms ?? h.response_time ?? 0,
     }))
+    await loadPendingBypasses()
   } catch (e: any) { console.warn('[Control] 加载失败:', e?.message || e) }
+}
+
+async function loadPendingBypasses() {
+  try {
+    const data = await controlApi.getPendingBypasses()
+    pendingBypasses.value = Array.isArray(data?.pending) ? data.pending : []
+  } catch (e: any) { console.warn('[Control] 待审批旁路加载失败:', e?.message || e) }
 }
 
 async function loadLogs() {
@@ -628,9 +684,33 @@ async function bypassInterlock(id: string) {
     const res: any = await controlApi.bypassInterlock(id)
     // 后端失败时返回 200 + {success:false}，必须显式判断，否则会假成功
     ensureControlOk(res)
-    ElMessage.success('联锁已旁路')
+    const notice = describeBypassResult(res)
+    if (notice.level === 'info') ElMessage.info(notice.message)
+    else ElMessage.success(notice.message)
   } catch (e: any) { showActionError('旁路联锁', e) }
   finally { pendingInterlocks.delete(id); loadSafetyStatus() }
+}
+
+async function approveBypassRequest(requestId: string) {
+  if (pendingInterlocks.has(requestId)) return
+  pendingInterlocks.add(requestId)
+  try {
+    const res: any = await controlApi.approveBypass(requestId)
+    ensureControlOk(res)
+    ElMessage.success(res?.message || '已批准旁路请求')
+  } catch (e: any) { showActionError('批准旁路', e) }
+  finally { pendingInterlocks.delete(requestId); loadSafetyStatus() }
+}
+
+async function rejectBypassRequest(requestId: string) {
+  if (pendingInterlocks.has(requestId)) return
+  pendingInterlocks.add(requestId)
+  try {
+    const res: any = await controlApi.rejectBypass(requestId)
+    ensureControlOk(res)
+    ElMessage.success(res?.message || '已拒绝旁路请求')
+  } catch (e: any) { showActionError('拒绝旁路', e) }
+  finally { pendingInterlocks.delete(requestId); loadSafetyStatus() }
 }
 
 async function restoreInterlock(id: string) {
@@ -819,6 +899,7 @@ async function batchControl(action: string) {
 
 .estop-btn:hover { transform: scale(1.03); border-color: var(--color-danger); }
 .estop-btn:active { transform: scale(0.98); }
+.estop-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 
 .estop-btn__label {
   font-size: 30px;
@@ -902,6 +983,27 @@ async function batchControl(action: string) {
   background: var(--color-danger);
   border-color: var(--color-danger);
   color: var(--text-inverse);
+}
+
+.pending-bypasses {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--border-base);
+}
+
+.pending-bypasses__title {
+  font-size: var(--font-xs);
+  font-weight: var(--weight-semibold);
+  color: var(--color-warning);
+  margin-bottom: var(--space-2);
+}
+
+.pending-bypass-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
 }
 
 /* ===== 设备健康 ===== */

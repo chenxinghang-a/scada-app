@@ -145,6 +145,16 @@ describe('角色权限', () => {
     expect(await go('/config')).toBe('/dashboard')
   })
 
+  it('operator 可以访问 /control（用于紧急停机）', async () => {
+    seedLogin('operator')
+    expect(await go('/control')).toBe('/control')
+  })
+
+  it('viewer 访问 /control 仍被挡回仪表盘', async () => {
+    seedLogin('viewer')
+    expect(await go('/control')).toBe('/dashboard')
+  })
+
   it('仪表盘自身角色非法时回登录页并清理 user 缓存，且不产生自跳循环', async () => {
     // 回归点：原先角色不匹配一律 next('/dashboard')，但 /dashboard 自己也带 roles，
     // 无权限时就会"仪表盘 → 仪表盘"无限重定向，vue-router 直接抛错、页面白屏。

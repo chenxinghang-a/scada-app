@@ -107,12 +107,10 @@ const UNWIRED: Record<string, { reason: string; methods: string[] }> = {
   },
   controlApi: {
     reason:
-      '**高级控制面**：联锁旁路申请/审批/拒绝、待审批列表、设备微调、端点写入、' +
-      '设备健康、控制审计日志、配方（recipe）启停与状态、急停状态、联锁列表。' +
-      '这一整套**当前没有任何界面** —— 属「功能未接线」，需产品口径决定补界面还是删方法。',
+      '**高级控制面**：设备微调、端点写入、设备健康、控制审计日志、急停状态、联锁列表、直接创建旁路申请（UI 目前通过 bypassInterlock + 待审批列表/批准/拒绝接入双人审批）。',
     methods: [
-      'eStopStatus', 'getInterlocks', 'requestBypass', 'approveBypass', 'rejectBypass',
-      'getPendingBypasses', 'adjustDevice', 'writeEndpoint', 'getDeviceHealth',
+      'eStopStatus', 'getInterlocks', 'requestBypass',
+      'adjustDevice', 'writeEndpoint', 'getDeviceHealth',
       'getAuditLog',
     ],
   },
