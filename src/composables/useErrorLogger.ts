@@ -6,9 +6,9 @@
  * 等保2.0 GB/T 22239 要求：应记录安全事件，便于事后追溯。
  */
 
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { getBackendPort } from '@/api/request'
+import { ensureCsrfToken, getAuthToken, getBackendPort, getCachedCsrfToken } from '@/api/request'
 
 interface ErrorEntry {
   type: 'vue' | 'unhandledrejection' | 'js' | 'resource'
@@ -34,7 +34,7 @@ function addError(entry: ErrorEntry) {
   errorQueue.value.push(entry)
 }
 
-async function flushErrors() {
+async function flushErrors(syncOnly = false) {
   if (errorQueue.value.length === 0) return
   const batch = [...errorQueue.value]
   errorQueue.value = []
@@ -42,9 +42,19 @@ async function flushErrors() {
   try {
     const isDev = import.meta.env.DEV
     const base = isDev ? '/api' : `http://localhost:${getBackendPort()}/api`
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    const token = getAuthToken()
+    if (token) {
+      headers.Authorization = `Bearer ${token}`
+    } else {
+      const csrf = getCachedCsrfToken() || (syncOnly ? null : await ensureCsrfToken())
+      if (csrf) {
+        headers['X-CSRF-Token'] = csrf
+      }
+    }
     await fetch(`${base}/system/client-errors`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ errors: batch }),
       keepalive: true, // 页面卸载时也能发送
     })
@@ -121,10 +131,10 @@ export function installErrorLogger() {
   }, true) // capture phase
 
   // 定时批量上报
-  flushTimer = setInterval(flushErrors, FLUSH_INTERVAL)
+  flushTimer = setInterval(() => { void flushErrors(false) }, FLUSH_INTERVAL)
 
-  // 页面卸载时上报剩余错误
-  window.addEventListener('beforeunload', flushErrors)
+  // 页面卸载时上报剩余错误（同步发起 fetch，避免 beforeunload 中 await 导致请求被丢弃）
+  window.addEventListener('beforeunload', () => { void flushErrors(true) })
 }
 
 /**

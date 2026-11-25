@@ -52,6 +52,10 @@ describe('errorMessage 取值优先级', () => {
     expect(errorMessage(axiosError(422, { error: '', message: '字段校验失败' }))).toBe('字段校验失败')
   })
 
+  it('error 与 message 缺失时回落到 data.reason', () => {
+    expect(errorMessage(axiosError(403, { success: false, reason: '写后回读校验不一致' }))).toBe('写后回读校验不一致')
+  })
+
   it('后端只给了数字/布尔值时也能显示', () => {
     expect(errorMessage(axiosError(400, { error: 4001 }))).toBe('4001')
     expect(errorMessage(axiosError(400, { error: false }))).toBe('false')

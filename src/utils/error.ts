@@ -23,7 +23,7 @@ function backendErrorText(e: unknown): string {
   const data = (resp as Record<string, unknown>).data
   if (!data || typeof data !== 'object') return ''
   const d = data as Record<string, unknown>
-  return normalizeErrorMsg(d.error) || normalizeErrorMsg(d.message)
+  return normalizeErrorMsg(d.error) || normalizeErrorMsg(d.message) || normalizeErrorMsg(d.reason)
 }
 
 /**

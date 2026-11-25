@@ -321,6 +321,27 @@ describe('错误文案提取', () => {
     expect(H.elError).toHaveBeenCalledWith('权限不足')
   })
 
+  it('403 带安全拦截具体原因时透传原因，不误报「权限不足」', async () => {
+    mock.setHandler(() => ({
+      status: 403,
+      data: { success: false, message: '紧急停机状态中，禁止写入寄存器' },
+    }))
+    await expect(api.post('/devices/d1/write', { address: 0, value: 1 })).rejects.toBeTruthy()
+    expect(H.elError).toHaveBeenCalledWith('紧急停机状态中，禁止写入寄存器')
+    expect(H.elError).not.toHaveBeenCalledWith('权限不足')
+  })
+
+  it('403 带具体 error（如 CSRF 拒绝）时透传 error，required_roles 时提示「权限不足」', async () => {
+    mock.setHandler(() => ({ status: 403, data: { error: '缺少CSRF令牌' } }))
+    await expect(api.post('/control/reset', {})).rejects.toBeTruthy()
+    expect(H.elError).toHaveBeenCalledWith('缺少CSRF令牌')
+
+    H.elError.mockClear()
+    mock.setHandler(() => ({ status: 403, data: { error: 'role denied', required_roles: ['admin'] } }))
+    await expect(api.get('/users')).rejects.toBeTruthy()
+    expect(H.elError).toHaveBeenCalledWith('权限不足')
+  })
+
   it('403 + must_change_password → 原样交给调用方（首次登录强改密流程的入口）', async () => {
     // 回归点（2026-10-10 实测缺陷）：后端对「首次登录」**有意**用 403 返回成功体
     // （status='must_change_password' + token / refresh_token / user）。

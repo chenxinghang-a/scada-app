@@ -42,7 +42,7 @@ let csrfAttempted = false
 let csrfLastAttempt = 0
 const CSRF_RETRY_INTERVAL = 30000 // 30秒后重试
 
-async function ensureCsrfToken(): Promise<string | null> {
+export async function ensureCsrfToken(): Promise<string | null> {
   const now = Date.now()
   // 如果已获取到token，直接返回
   if (csrfToken) return csrfToken
@@ -58,6 +58,10 @@ async function ensureCsrfToken(): Promise<string | null> {
     // CSRF 端点不存在（后端未启用），允许后续重试
     return null
   }
+}
+
+export function getCachedCsrfToken(): string | null {
+  return csrfToken
 }
 
 // 请求拦截器 - 注入 JWT token + CSRF token
@@ -257,7 +261,20 @@ api.interceptors.response.use(
         if (data && (data.status === 'must_change_password' || data.must_change_password === true)) {
           return Promise.resolve(data)
         }
-        ElMessage.error('权限不足')
+        // 后端控制/安全拦截（急停、联锁、写限幅、回读不一致、CSRF 等）也返回 403；
+        // 仅无具体原因或纯 RBAC 权限拒绝（'forbidden' / required_roles）统一提示「权限不足」
+        const rawErr = typeof data?.error === 'string'
+          ? data.error
+          : (typeof data?.error?.message === 'string' ? data.error.message : '')
+        const rawMsg = typeof data?.message === 'string'
+          ? data.message
+          : (typeof data?.reason === 'string' ? data.reason : '')
+        const detail = (rawErr || rawMsg).trim()
+        const isGenericForbidden = !detail
+          || /^(forbidden|insufficient permissions?)$/i.test(detail)
+          || Array.isArray(data?.required_roles)
+          || typeof data?.required_permission === 'string'
+        ElMessage.error(isGenericForbidden ? '权限不足' : detail)
       } else if (status !== 401) {
         // 非 401/403 错误不跳转，只提示（后端错误体可能用 error 或 message 字段）
         ElMessage.error(data?.error || data?.message || `请求失败 (${status})`)
