@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   CONFIG_SECTIONS,
+  READONLY_SYSTEM_SECTIONS,
   configSectionOf,
   buildPayload,
   withBaselineEntry,
@@ -41,6 +42,7 @@ const CFG = {
 describe('CONFIG_SECTIONS / configSectionOf', () => {
   it('四段齐全且顺序固定', () => {
     expect(CONFIG_SECTIONS).toEqual(['system', 'collection', 'database', 'energy'])
+    expect([...READONLY_SYSTEM_SECTIONS].sort()).toEqual(['collection', 'database', 'logging'])
   })
 
   it('按名取段，返回同一引用', () => {

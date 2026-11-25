@@ -48,7 +48,7 @@
                 <span class="panel__meta">影响所有设备的数据采集节奏</span>
               </div>
               <div class="panel__body">
-                <el-form label-width="140px" class="config-form config-form--narrow">
+                <el-form label-width="140px" class="config-form config-form--narrow" disabled>
                   <el-form-item label="默认采集间隔(秒)">
                     <el-input-number v-model="config.collection.interval" :min="1" />
                     <span class="field-hint">单设备可在设备管理中覆盖</span>
@@ -59,10 +59,8 @@
                 </el-form>
               </div>
               <div class="section__foot">
-                <el-button type="primary" :loading="savingSection === 'collection'" @click="saveConfig('collection')">保存</el-button>
-                <span class="save-state" :class="`save-state--${saveStateOf('collection', config.collection)}`">
-                  {{ saveStateLabel('collection', config.collection) }}
-                </span>
+                <el-button disabled>仅支持配置/system.yaml 修改</el-button>
+                <span class="field-hint">后端接口只读展示采集参数；修改 配置/system.yaml 并重启后生效</span>
               </div>
             </section>
           </el-tab-pane>
@@ -75,7 +73,7 @@
                 <span class="panel__meta">超出保留期限的原始数据会被清理</span>
               </div>
               <div class="panel__body">
-                <el-form label-width="160px" class="config-form config-form--narrow">
+                <el-form label-width="160px" class="config-form config-form--narrow" disabled>
                   <el-form-item label="原始数据保留(天)"><el-input-number v-model="config.database.retention_days" :min="1" /></el-form-item>
                   <el-form-item label="数据压缩">
                     <el-switch v-model="config.database.compression" />
@@ -85,10 +83,8 @@
                 </el-form>
               </div>
               <div class="section__foot">
-                <el-button type="primary" :loading="savingSection === 'database'" @click="saveConfig('database')">保存</el-button>
-                <span class="save-state" :class="`save-state--${saveStateOf('database', config.database)}`">
-                  {{ saveStateLabel('database', config.database) }}
-                </span>
+                <el-button disabled>仅支持配置/system.yaml 修改</el-button>
+                <span class="field-hint">保留天数与压缩策略请在 配置/system.yaml 的 database 段修改</span>
               </div>
             </section>
           </el-tab-pane>
@@ -311,7 +307,7 @@
                 <span class="panel__meta">DEBUG 级别会产生大量日志</span>
               </div>
               <div class="panel__body">
-                <el-form label-width="160px" class="config-form config-form--narrow">
+                <el-form label-width="160px" class="config-form config-form--narrow" disabled>
                   <el-form-item label="日志级别">
                     <el-select v-model="loggingConfig.level" style="width:100%">
                       <el-option label="DEBUG" value="DEBUG" />
@@ -325,10 +321,8 @@
                 </el-form>
               </div>
               <div class="section__foot">
-                <el-button type="primary" :loading="savingSection === 'logging'" @click="saveLoggingConfig">保存</el-button>
-                <span class="save-state" :class="`save-state--${saveStateOf('logging', loggingConfig)}`">
-                  {{ saveStateLabel('logging', loggingConfig) }}
-                </span>
+                <el-button disabled>仅支持配置/system.yaml 修改</el-button>
+                <span class="field-hint">日志级别与滚动策略请在 配置/system.yaml 的 logging 段修改</span>
               </div>
             </section>
           </el-tab-pane>
@@ -378,15 +372,13 @@
                 <div class="panel__header"><span>报警输出配置</span></div>
                 <div class="panel__body">
                   <el-form label-width="140px" class="config-form">
-                    <el-form-item label="灯塔模式">
-                      <el-select v-model="alarmOutputConfig.mode" style="width:100%">
-                        <el-option label="自动模式" value="auto" />
-                        <el-option label="手动模式" value="manual" />
-                        <el-option label="禁用" value="disabled" />
-                      </el-select>
+                    <el-form-item label="启用声光输出">
+                      <el-switch v-model="alarmOutputConfig.enabled" />
+                      <span class="field-hint">对应 alarms.yaml 里的 alarm_output.enabled 总开关</span>
                     </el-form-item>
-                    <el-form-item label="蜂鸣器启用"><el-switch v-model="alarmOutputConfig.buzzer_enabled" /></el-form-item>
-                    <el-form-item label="自动消音(秒)"><el-input-number v-model="alarmOutputConfig.auto_silence_seconds" :min="0" /></el-form-item>
+                    <el-form-item label="硬件通道">
+                      <span class="field-hint">光柱（signal_tower）与 MQTT 广播请在「报警输出硬件」标签页配置</span>
+                    </el-form-item>
                   </el-form>
                 </div>
                 <div class="section__foot">
@@ -400,7 +392,7 @@
               <section class="panel section">
                 <div class="panel__header"><span>报警升级配置</span></div>
                 <div class="panel__body">
-                  <el-form label-width="150px" class="config-form">
+                  <el-form label-width="150px" class="config-form" disabled>
                     <el-form-item label="启用报警升级"><el-switch v-model="alarmEscalation.enabled" /></el-form-item>
                     <el-form-item label="升级阈值(分钟)"><el-input-number v-model="alarmEscalation.timeout_minutes" :min="1" /></el-form-item>
                     <el-form-item label="升级目标等级">
@@ -418,10 +410,8 @@
                   </el-form>
                 </div>
                 <div class="section__foot">
-                  <el-button type="primary" :loading="savingSection === 'alarmEscalation'" @click="saveAlarmEscalation">保存</el-button>
-                  <span class="save-state" :class="`save-state--${saveStateOf('alarmEscalation', alarmEscalation)}`">
-                    {{ saveStateLabel('alarmEscalation', alarmEscalation) }}
-                  </span>
+                  <el-button disabled>仅支持配置/alarms.yaml 修改</el-button>
+                  <span class="field-hint">多级升级规则请通过 配置/alarms.yaml 的 escalation 段维护</span>
                 </div>
               </section>
             </div>
@@ -433,7 +423,7 @@
               </div>
               <div class="panel__body">
                 <div class="split-grid split-grid--tight">
-                  <el-form label-width="150px" class="config-form">
+                  <el-form label-width="150px" class="config-form" disabled>
                     <el-form-item label="自动归档"><el-switch v-model="archiveConfig.auto_archive" /></el-form-item>
                     <el-form-item label="归档周期(天)"><el-input-number v-model="archiveConfig.archive_interval_days" :min="1" /></el-form-item>
                     <el-form-item label="数据保留(天)"><el-input-number v-model="archiveConfig.retention_days" :min="1" /></el-form-item>
@@ -456,11 +446,8 @@
                 </div>
               </div>
               <div class="section__foot">
-                <el-button type="primary" :loading="savingSection === 'archive'" @click="saveArchiveConfig">保存归档策略</el-button>
-                <el-button @click="triggerArchive" :loading="archiveLoading">立即归档</el-button>
-                <span class="save-state" :class="`save-state--${saveStateOf('archive', archiveConfig)}`">
-                  {{ saveStateLabel('archive', archiveConfig) }}
-                </span>
+                <el-button disabled>仅支持配置/system.yaml 修改</el-button>
+                <span class="field-hint">归档策略与保留天数由 配置/system.yaml 的 database.retention 管理</span>
               </div>
             </section>
           </el-tab-pane>
@@ -527,6 +514,7 @@ import {
 import { showActionError, errorMessage } from '@/utils/error'
 import {
   CONFIG_SECTIONS,
+  READONLY_SYSTEM_SECTIONS,
   configSectionOf as configSectionOfIn,
   buildPayload as buildPayloadIn,
   withBaselineEntry,
@@ -557,15 +545,11 @@ const isEditRule = ref(false)
 const simulationMode = ref(false)
 // /health/status 的 checks 段（键=检查项名，值=是否通过）；后端无 checks 时退化为整个响应体
 const healthStatus = ref<Record<string, unknown> | null>(null)
-// 报警输出配置：界面表单模型。
-// 注意：后端 alarm_output 段并无 mode/buzzer_enabled/auto_silence_seconds 三个键
-// （真实键为 enabled / relay_output / signal_tower / station_output），
-// 这里保留既有字段名以维持界面行为不变，映射缺口见报告。
-const alarmOutputConfig = reactive({ mode: 'auto', buzzer_enabled: true, auto_silence_seconds: 60 })
+// 报警输出总开关：对齐 backend alarm_output.enabled 真实字段（其余硬件配置在 signalTower / broadcast 面板）
+const alarmOutputConfig = reactive({ enabled: true })
 // 报警升级配置：后端 alarms.yaml 无对应持久化段，为前端表单模型
 const alarmEscalation = reactive<AlarmEscalationConfig>({ enabled: false, timeout_minutes: 30, escalate_to: 'critical', notify_methods: ['sound'] as string[] })
 const archiveConfig = reactive({ auto_archive: true, archive_interval_days: 7, retention_days: 90, compress_archived: true })
-const archiveLoading = ref(false)
 
 // 报警输出硬件配置 (Patlite LR7 Modbus)：对应 alarm_output.signal_tower
 const signalTower = reactive({
@@ -754,6 +738,9 @@ async function persistSection(section: string) {
     await systemApi.saveConfig('web', { port: config.system.port, host: config.system.host, debug: config.system.debug })
     return
   }
+  if (READONLY_SYSTEM_SECTIONS.has(section)) {
+    throw new Error(`配置段 ${section} 为只读展示，请修改 配置/system.yaml`)
+  }
   await systemApi.saveConfig(section, buildPayload(section))
 }
 
@@ -852,7 +839,7 @@ async function loadAlarmOutputConfig() {
 async function saveAlarmOutputConfig() {
   savingSection.value = 'alarmOutput'
   try {
-    await alarmsApi.setAlarmOutputConfig(alarmOutputConfig)
+    await alarmsApi.setAlarmOutputConfig({ enabled: alarmOutputConfig.enabled })
     markBaseline('alarmOutput', alarmOutputConfig)
     ElMessage.success('报警输出配置已保存')
   } catch (e) { showActionError('保存报警输出配置', e) }
@@ -862,52 +849,17 @@ async function saveAlarmOutputConfig() {
 async function loadAlarmEscalation() {
   try {
     // 原实读 data.escalation：该接口响应是 {success, config}，escalation 在 config 段内。
-    // 后端 alarm_output 段当前并不含 escalation，故实际仍为空——缺口见报告。
     const data = await alarmsApi.getAlarmOutputConfig()
     assignKnownKeys(alarmEscalation, data?.config?.escalation)
     markBaseline('alarmEscalation', alarmEscalation)
   } catch (e) { console.warn('[Config] 报警升级配置加载失败:', errorMessage(e)) }
 }
 
-async function saveAlarmEscalation() {
-  savingSection.value = 'alarmEscalation'
-  try {
-    await systemApi.saveConfig('alarm_escalation', { ...alarmEscalation })
-    markBaseline('alarmEscalation', alarmEscalation)
-    ElMessage.success('报警升级配置已保存')
-  } catch (e) { showActionError('保存报警升级配置', e) }
-  finally { savingSection.value = '' }
-}
-
 function loadArchiveConfig() {
-  // 归档配置在 loadConfig 中已统一拉取，此处从 config reactive 中读取
-  // 如果 loadConfig 中没有 archive 段，尝试单独拉取
-  // 注意：配置/system.yaml 当前**没有 archive 段**，后端 PUT /config 也会因
-  // "配置段 archive 不存在" 返回 400（api_system.py:166），即该面板的读写均无后端支撑。
-  // 这里只修正读取层级并保持原「读不到就保持默认值」的行为，缺口见报告。
   systemApi.getConfig().then(data => {
     assignKnownKeys(archiveConfig, data?.config?.archive)
     markBaseline('archive', archiveConfig)
   }).catch((e) => { console.warn('[Config] 归档配置加载失败:', errorMessage(e)) })
-}
-
-async function saveArchiveConfig() {
-  savingSection.value = 'archive'
-  try {
-    await systemApi.saveConfig('archive', archiveConfig)
-    markBaseline('archive', archiveConfig)
-    ElMessage.success('归档策略已保存')
-  } catch (e) { showActionError('保存归档策略', e) }
-  finally { savingSection.value = '' }
-}
-
-async function triggerArchive() {
-  archiveLoading.value = true
-  try {
-    await systemApi.saveConfig('archive_trigger', { action: 'archive_now' })
-    ElMessage.success('归档任务已触发')
-  } catch (e) { showActionError('触发归档', e) }
-  finally { archiveLoading.value = false }
 }
 
 // ========== 报警输出硬件配置 ==========
@@ -982,16 +934,6 @@ async function loadLoggingConfig() {
   } catch (e) { console.warn('[Config] 日志配置加载失败:', errorMessage(e)) }
 }
 
-async function saveLoggingConfig() {
-  savingSection.value = 'logging'
-  try {
-    await systemApi.saveConfig('logging', { level: loggingConfig.level, file: { ...loggingConfig.file } })
-    markBaseline('logging', loggingConfig)
-    ElMessage.success('日志设置已保存')
-  } catch (e) { showActionError('保存日志配置', e) }
-  finally { savingSection.value = '' }
-}
-
 function exportConfig() {
   const blob = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' })
   const url = URL.createObjectURL(blob)
@@ -1035,9 +977,11 @@ function importConfig() {
         // 只覆盖界面上已知的字段，忽略 __proto__ 等危险键和未知键（口径：自有键存在即复制，见 @/utils/config.pickOwnKnownKeys）
         pickOwnKnownKeys(dst, src)
       }
-      // 逐段保存，按后端真实结构落盘；汇总失败段，避免"看起来已保存"
+      // 仅对可写段落盘，跳过 collection/database 等只读段，避免必现 400 错误
+      const writable = matchedSections.filter(s => !READONLY_SYSTEM_SECTIONS.has(s))
+      const skippedReadonly = matchedSections.filter(s => READONLY_SYSTEM_SECTIONS.has(s))
       const failed: string[] = []
-      for (const section of matchedSections) {
+      for (const section of writable) {
         try { await persistSection(section); markBaseline(section, configSectionOf(section)) } catch (err) {
           console.warn(`[Config] 导入段 ${section} 保存失败:`, errorMessage(err))
           failed.push(section)
@@ -1045,6 +989,7 @@ function importConfig() {
       }
       await loadConfig()
       if (failed.length) ElMessage.error(`配置已导入，但以下配置段保存失败: ${failed.join(', ')}`)
+      else if (skippedReadonly.length) ElMessage.warning(`可写配置已保存；只读段 (${skippedReadonly.join(', ')}) 请在 配置/system.yaml 中修改`)
       else ElMessage.success('配置已导入并保存')
     } catch (e) {
       if (e === 'cancel' || e === 'close') return   // 用户取消导入不算错误

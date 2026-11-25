@@ -31,6 +31,9 @@
 /** 界面「按段保存」支持的配置段名。原 `Config.vue:749`。 */
 export const CONFIG_SECTIONS = ['system', 'collection', 'database', 'energy'] as const
 
+/** 后端 PUT /api/config 明确拒绝修改、只能由 YAML 维护的只读配置段。 */
+export const READONLY_SYSTEM_SECTIONS = new Set(['collection', 'database', 'logging'])
+
 export type ConfigSectionName = typeof CONFIG_SECTIONS[number]
 
 /** 只要求这 4 个段存在（unknown 即可，函数内部 cast）。 */
