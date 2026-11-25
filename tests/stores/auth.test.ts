@@ -23,7 +23,7 @@ const H = vi.hoisted(() => ({
   resetCsrf: vi.fn(),
 }))
 
-vi.mock('@/api', () => ({
+vi.mock('@/api/auth', () => ({
   authApi: { login: H.login, verify: H.verify, logout: H.logout },
 }))
 vi.mock('@/api/request', () => ({ resetCsrfToken: H.resetCsrf }))

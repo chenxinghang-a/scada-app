@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { authApi, type UserInfo } from '@/api'
+import { authApi, type UserInfo } from '@/api/auth'
 import { resetCsrfToken } from '@/api/request'
 
 export const useAuthStore = defineStore('auth', () => {

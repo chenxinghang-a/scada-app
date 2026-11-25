@@ -1,6 +1,6 @@
 ﻿import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { systemApi, type SystemStatus } from '@/api'
+import { systemApi, type SystemStatus } from '@/api/system'
 import { logLoadError } from '@/utils/error'
 
 export const useAppStore = defineStore('app', () => {

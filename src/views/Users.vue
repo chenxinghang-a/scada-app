@@ -136,7 +136,7 @@
 <script setup lang="ts">
 import { ref, onMounted, reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { authApi } from '@/api'
+import { authApi } from '@/api/auth'
 import { showActionError } from '@/utils/error'
 
 interface User { username: string; display_name: string; role: string }

@@ -151,6 +151,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { useAppStore } from '@/stores/app'
+import { authApi } from '@/api/auth'
 import { getBackendPort } from '@/api/request'
 
 // 连接中提示的后端端口（Electron 注入 window.__BACKEND_PORT__，回退 5000）
@@ -309,7 +310,6 @@ async function changePassword() {
     })
     if (!newPwd) return
 
-    const { authApi } = await import('@/api')
     const data = await authApi.changePassword(oldPwd, newPwd)
     if (data.success) {
       ElMessage.success('密码修改成功，请重新登录')
