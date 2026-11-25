@@ -222,7 +222,7 @@ describe('GPU / 沙箱兜底（GPU 进程崩溃时仍能启动）', () => {
     ).toBe('const ')
   })
 
-  it('正常退出会清掉标记（否则「标记还在」不能代表「没走完流程」）', () => {
+  it('正常退出会清掉标记，但受 gotTheLock 与渲染健康门控（副实例或白窗退出不误清）', () => {
     const quitIdx = src.indexOf("app.on('before-quit'")
     expect(quitIdx).toBeGreaterThan(-1)
     const quitBlock = src.slice(quitIdx, quitIdx + 400)
@@ -231,6 +231,10 @@ describe('GPU / 沙箱兜底（GPU 进程崩溃时仍能启动）', () => {
       'before-quit 里没有清标记 —— 「标记还在」就可能是用户正常关窗留下的，' +
         '自愈会误判成崩溃',
     ).toBe(true)
+    expect(quitBlock).toContain('gotTheLock')
+    expect(quitBlock).toContain('rendererGoneEarly')
+    const markerWriteIdx = src.indexOf('writeFileSync(LAUNCH_MARKER')
+    expect(markerWriteIdx).toBeGreaterThan(src.indexOf('requestSingleInstanceLock'))
   })
 
   it('默认行为不变：没有标记/开关时**不**降级', () => {

@@ -142,11 +142,6 @@ try {
     if (gpuFallbackLevel >= 2) app.commandLine.appendSwitch('no-sandbox')
     console.log(`[gpu] 已启用兜底（原因=${gpuFallbackReason}, 级别=L${gpuFallbackLevel}）：disable-gpu-sandbox + 软渲染${gpuFallbackLevel >= 2 ? ' + no-sandbox' : ''}`)
   }
-  if (LAUNCH_MARKER) {
-    fs.writeFileSync(LAUNCH_MARKER, JSON.stringify({
-      at: Date.now(), pid: process.pid, fallback: gpuFallbackReason || null, level: gpuFallbackLevel,
-    }))
-  }
 } catch (e) {
   // 拿不到 userData 就跳过 —— 不能因为这个兜底本身把启动搞挂
   console.error('[gpu] 兜底判定失败（忽略，按默认启用硬件加速）：', e && e.message)
@@ -272,6 +267,15 @@ let launchStable = false     // 是否已熬过 LAUNCH_STABLE_MS（稳定窗口�
 // 单实例锁
 const gotTheLock = app.requestSingleInstanceLock()
 if (!gotTheLock) { app.quit() }
+else if (LAUNCH_MARKER) {
+  try {
+    fs.writeFileSync(LAUNCH_MARKER, JSON.stringify({
+      at: Date.now(), pid: process.pid, fallback: gpuFallbackReason || null, level: gpuFallbackLevel,
+    }))
+  } catch (e) {
+    console.error('[gpu] 写入启动标记失败（忽略）：', e && e.message)
+  }
+}
 
 // ============ 工具 ============
 function getBackendPath() {
@@ -884,11 +888,12 @@ app.on('activate', () => { if (!mainWindow) createWindow(); else mainWindow.show
 
 // before-quit：确保后端被杀
 app.on('before-quit', (e) => {
-  // 正常退出 → 清掉启动尝试标记。
-  // 这样「标记还在」才真正等于「上次没走完正常流程」（崩溃 / 被强杀），
-  // 自愈降级据此触发 —— 见文件顶部的 GPU/沙箱兜底说明。
-  markLaunchSucceeded()
+  // 仅主实例且渲染进程未崩溃的正常退出才清标记，否则副实例退或白窗退会误清除自愈凭证
+  if (gotTheLock && !rendererGoneEarly && !rendererGone) {
+    markLaunchSucceeded()
+  }
   writeStartupLog('quit')
+  if (!gotTheLock) return
   if (!isQuitting) {
     e.preventDefault()
     quitApp() // 返回 promise，app.exit(0) 会在清理完成后调用

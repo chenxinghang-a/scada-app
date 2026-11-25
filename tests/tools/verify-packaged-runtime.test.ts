@@ -262,8 +262,13 @@ describe('extraResources 过滤口径（不得把运行期目录打进安装包�
   })
 
   it('先前的排除项不得被这次改动弄丢（回归守卫）', () => {
-    for (const must of ['!**/*.log', '!logs/**', '!exports/**', '!**/__pycache__/**', '!**/*.pyc']) {
-      expect(filter, `filter 丢了原有排除项 ${must}`).toContain(must)
+    for (const must of [
+      '!**/*.log', '!**/*.log.*', '!logs/**', '!_internal/logs/**',
+      '!exports/**', '!_internal/exports/**', '!data/**', '!metrics/**',
+      '!_internal/metrics/**', '!.env', '!_internal/.env',
+      '!**/__pycache__/**', '!**/*.pyc',
+    ]) {
+      expect(filter, `filter 丢了原有/安全排除项 ${must}`).toContain(must)
     }
   })
 })
