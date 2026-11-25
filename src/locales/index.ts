@@ -10,8 +10,7 @@
  *   2) 唯一的 `useI18n()` 消费方是 ErrorBoundary.vue —— 而它从 main.ts 出发不可达（死代码）。
  *      （此处原先还写着 `useErrorHandler.ts` / `useRealTimeValidation.ts`：
  *        这两个 composable 已于 2026-10-08 按 D5 决策删除 —— 它们同样从 main.ts 出发不可达，
- *        且 `useI18n()` 的唯一消费点也随它们一起消失。备份见
- *        `C:\Users\cxx\scada-app-dead-composables-backup-20261008\`。）
+ *        且 `useI18n()` 的唯一消费点也随它们一起消失。备份见仓库外的备份目录。）
  *   3) `setLocale()` / `getLocale()` 全仓库无调用点 —— 界面上没有任何语言切换入口，
  *      因此 en-US 即使被选中也无处生效（切换只影响内存里的 locale 值）。
  *

@@ -2,7 +2,7 @@
 
 ## 结果
 
-后端主仓 `C:/Users/cxx/WorkBuddy/Claw/industrial_scada` 的 **HEAD（be1041d，round 255）**
+scada 后端仓库（与本仓库并列的 industrial_scada）的 **HEAD（be1041d，round 255）**
 导出副本 + 下列 6 项补丁 → PyInstaller onedir → 已部署到
 `%LOCALAPPDATA%\Programs\smartscada\resources\backend\`，版本 1.3.1091。
 
@@ -11,8 +11,11 @@
 ## 复现步骤
 
 ```bash
+# 0. 先 export SCADA_REPO=<后端仓库路径>（与本仓库并列的 industrial_scada）
+export SCADA_REPO=<后端仓库路径>
+
 # 1. 导出主仓 HEAD（不碰工作区）
-git -C "C:/Users/cxx/WorkBuddy/Claw/industrial_scada" archive HEAD -o head.tar
+git -C "$SCADA_REPO" archive HEAD -o head.tar
 mkdir back && tar -xf head.tar -C back
 
 # 2. 打补丁（12 处，锚点未命中会报错退出）
@@ -25,7 +28,7 @@ printf '1.3.1091' > back/VERSION      # 与 scada-app/package.json 对齐
 # 4. 部署：只覆盖代码，保留 _internal/{data,logs,exports,metrics,配置}
 ```
 
-venv：`C:/Users/cxx/.workbuddy/binaries/python/envs/scada`（Python 3.13 + 后端依赖 + pyinstaller）。
+venv：`%USERPROFILE%/.workbuddy/binaries/python/envs/scada`（Python 3.13 + 后端依赖 + pyinstaller）。
 **不要装 eventlet** —— 两侧统一 `async_mode=threading`。
 
 ## 6 项补丁

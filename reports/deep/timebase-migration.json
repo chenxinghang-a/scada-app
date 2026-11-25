@@ -1,5 +1,5 @@
 {
-  "db": "C:\\Users\\cxx\\AppData\\Local\\Programs\\SmartSCADA\\resources\\backend\\_internal\\data\\scada_simulated.db",
+  "db": "%USERPROFILE%\\AppData\\Local\\Programs\\SmartSCADA\\resources\\backend\\_internal\\data\\scada_simulated.db",
   "rows_total": 315146,
   "rows_missing_ts_utc": 0,
   "column_exists": true,

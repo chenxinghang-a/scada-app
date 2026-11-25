@@ -12,8 +12,8 @@ param([switch]$Online)
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}
 
 $repos = @(
-    @{ name = '前端 scada-app';          path = 'C:\Users\cxx\scada-app' },
-    @{ name = '后端 industrial_scada';   path = 'C:\Users\cxx\WorkBuddy\Claw\industrial_scada' }
+    @{ name = '前端 scada-app';          path = (Join-Path $env:USERPROFILE 'scada-app') },
+    @{ name = '后端 industrial_scada';   path = (Join-Path $env:USERPROFILE 'WorkBuddy\Claw\industrial_scada') }
 )
 
 Write-Host ('SCADA 开工实况核对  ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + $(if ($Online) { '  (含远端)' } else { '  (本地)' }))

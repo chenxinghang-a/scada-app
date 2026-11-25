@@ -10,7 +10,7 @@
     "value_degraded": true,
     "bad_placeholder_in_utils": true,
     "used_in_view": true,
-    "scanned": "C:\\Users\\cxx\\scada-app\\src"
+    "scanned": "%USERPROFILE%\\scada-app\\src"
   },
   "findings": [],
   "ground_truth": "OPC UA 质量码分档 + ISA-18.2 人机界面要求（外部标准，非本项目约定）",

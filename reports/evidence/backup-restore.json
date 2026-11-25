@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-10-25T03:13:18",
-  "backend": "C:\\Users\\cxx\\wb_tmp\\out-v8\\dist\\scada-backend",
+  "backend": "%USERPROFILE%\\wb_tmp\\out-v8\\dist\\scada-backend",
   "source_db": "scada_simulated.db",
   "source_counts": {
     "realtime_data": 83,
@@ -20,7 +20,7 @@
     }
   ],
   "verdict": "PASS：integrity_check=ok，且 8 张表行数与源库完全一致",
-  "backup_artifact": "C:\\Users\\cxx\\wb_tmp\\out-v8\\dist\\scada-backend\\_internal\\backups\\20261025",
+  "backup_artifact": "%USERPROFILE%\\wb_tmp\\out-v8\\dist\\scada-backend\\_internal\\backups\\20261025",
   "integrity_check": "ok",
   "backup_counts": {
     "realtime_data": 83,

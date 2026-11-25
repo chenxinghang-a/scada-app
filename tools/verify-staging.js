@@ -67,8 +67,8 @@ const VERSION_REL = path.join('_internal', 'VERSION')
 /**
  * 后端源码仓库的候选落点（相对本仓库根）。
  *
- * ⚠️ 本机这两个仓库**不是并列布局**（前端 `C:\Users\cxx\scada-app`、
- *    后端 `C:\Users\cxx\WorkBuddy\Claw\industrial_scada`），所以只写
+ * ⚠️ 本机这两个仓库**不是并列布局**（前端仓库在本机用户目录下、
+ *    后端在 WorkBuddy\Claw\ 下），所以只写
  *    `../industrial_scada` 是**找不到**的 —— 实测踩到（探测返回 null →
  *    新鲜度判据静默降级 → 一条本该红的用例变绿）。
  *    候选列表要按**实际见过的布局**逐个列，并且提供环境变量覆盖口。

@@ -2,8 +2,10 @@
 // 总览页之前只看了第一屏，六个子页（预测维护/OEE/SPC/能源/边缘/数字孪生/振动）没验过。
 const puppeteer = require('puppeteer-core')
 const fs = require('fs')
+const os = require('os')
+const path = require('path')
 
-const OUT = 'C:\\Users\\cxx\\scada-app\\.ui-shots\\tabs'
+const OUT = path.join(os.homedir(), 'scada-app', '.ui-shots', 'tabs')
 fs.mkdirSync(OUT, { recursive: true })
 const sleep = (ms) => new Promise(r => setTimeout(r, ms))
 const PWD = process.env.SCADA_PWD || 'admin123'

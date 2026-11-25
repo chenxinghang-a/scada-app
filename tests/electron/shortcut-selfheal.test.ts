@@ -92,7 +92,7 @@ describe('快捷方式自愈（存在但目标不对 → 重写）', () => {
   it('孤儿 lnk（旧版无子目录版）存在才修、复用自愈逻辑（只修不删、不新建）', () => {
     // 实机发现（2026-10-10）：旧版本曾在 `Programs\` 直下写过无子目录的
     // `SmartSCADA.lnk`；升级后没人管它，实测有一条被外部工具写坏成
-    // `C:\UserscxxAppData...SmartSCADA-1033\...`（反斜杠全丢）——点击必失败。
+    // `C:\Users\<user>\AppData\...\SmartSCADA-1033\...`（反斜杠全丢）——点击必失败。
     // 纪律：① 路径必须区分于子目录版（`'Programs', 'SmartSCADA'` vs `'Programs', 'SmartSCADA.lnk'`）；
     //      ② existsSync 门控（不新建 —— 全新环境不该产生无子目录版）；
     //      ③ 复用 ensureShortcut（同一套「读比对→不对才重写，且只修不删」）。

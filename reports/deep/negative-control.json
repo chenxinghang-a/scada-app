@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-10-26T13:13:37",
-  "source_db": "C:\\Users\\cxx\\scada-app\\tests\\fixtures\\evidence.db",
+  "source_db": "%USERPROFILE%\\scada-app\\tests\\fixtures\\evidence.db",
   "snapshot_size_mb": 2.3,
   "cases": 18,
   "discriminating": 18,
@@ -250,7 +250,7 @@
         "BACKUP_SCHEMA_DRIFT"
       ],
       "seeded_metrics": {
-        "file": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\ops_backup\\backup.db",
+        "file": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\ops_backup\\backup.db",
         "size": 2412544,
         "integrity": "*** in database main ***\nTree 5 page 295 cell 17: Rowid 6555972108016934573 out of order\nTree 5 page 295 cell 17: invalid page number 862217590\nTree 5 page 295 cell 16: Rowid 6555972108016934573 out of order\nTree 5 page 295 cell 16: invalid page number 862217590\nTree 5 page 295 cell 15: Rowid 6555972108016934573 out of order\nTree 5 page 295 cell 15: invalid page number 862217590\nTree 5 page 295 cell 14: Rowid 6555972108016934573 out of order\nTree 5 page 295 cell 14: invalid page number 862217590\nTree 5 page 295 cell 13: Rowid 6555972108016934573 out of order\nTree 5 page 295 cell 13: invalid page number 862217590\nMultiple uses for byte 2176 of page 295",
         "counts": {
@@ -272,7 +272,7 @@
         "quality_bad_points": 0
       },
       "prepare": {
-        "backup": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\ops_backup\\backup.db",
+        "backup": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\ops_backup\\backup.db",
         "counts": {
           "history_data": 20000,
           "realtime_data": 50,
@@ -394,7 +394,7 @@
         ]
       },
       "prepare": {
-        "devices_cfg": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\point_coverage\\devices_cov.yaml",
+        "devices_cfg": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\point_coverage\\devices_cov.yaml",
         "points": 6
       },
       "seed": {
@@ -430,7 +430,7 @@
         "unreachable_rules": []
       },
       "prepare": {
-        "alarms_cfg": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\alarm_coverage\\alarms_cov.yaml",
+        "alarms_cfg": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\alarm_coverage\\alarms_cov.yaml",
         "data": "cov_dev0/r0a = 150 (阈值 100)",
         "alarm_seeded": true
       },
@@ -464,7 +464,7 @@
         "frozen_status": 0
       },
       "prepare": {
-        "devices_cfg": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\physical_domain\\devices_phys.yaml",
+        "devices_cfg": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\physical_domain\\devices_phys.yaml",
         "o2": [
           6.5,
           7.1
@@ -500,10 +500,10 @@
         "value_degraded": true,
         "bad_placeholder_in_utils": true,
         "used_in_view": true,
-        "scanned": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\ui_quality\\ui"
+        "scanned": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\ui_quality\\ui"
       },
       "prepare": {
-        "ui_root": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\ui_quality\\ui"
+        "ui_root": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\ui_quality\\ui"
       },
       "seed": {
         "seeded": "删掉 .quality-dot--bad 样式（Bad 与其它档无法区分）"
@@ -531,10 +531,10 @@
         "value_degraded": false,
         "bad_placeholder_in_utils": false,
         "used_in_view": true,
-        "scanned": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\ui_quality\\ui"
+        "scanned": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\ui_quality\\ui"
       },
       "prepare": {
-        "ui_root": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\ui_quality\\ui"
+        "ui_root": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\ui_quality\\ui"
       },
       "seed": {
         "seeded": "删除 displayValue 里的 '??' 分支（坏值恢复显示数字）"
@@ -556,17 +556,17 @@
         "SUBJECT_MISMATCH"
       ],
       "seeded_metrics": {
-        "audited_db": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\subject\\subject\\scada_simulated.db",
+        "audited_db": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\subject\\subject\\scada_simulated.db",
         "audited_latest": "2026-10-24 19:46:35",
-        "runtime_file": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\subject\\subject\\runtime.json",
+        "runtime_file": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\subject\\subject\\runtime.json",
         "runtime_mode": "real",
         "runtime_pid": 4242,
         "runtime_port": 8253,
-        "expected_db": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\subject\\subject\\scada_real.db"
+        "expected_db": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\subject\\subject\\scada_real.db"
       },
       "prepare": {
-        "runtime": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\subject\\subject\\runtime.json",
-        "db": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\subject\\subject\\scada_simulated.db"
+        "runtime": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\subject\\subject\\runtime.json",
+        "db": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\subject\\subject\\scada_simulated.db"
       },
       "seed": {
         "seeded": "runtime.json mode: simulated -> real（应写的库变成 scada_real.db）"
@@ -786,7 +786,7 @@
         "utc": 1
       },
       "prepare": {
-        "scanned_root": "C:\\Users\\cxx\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\clock_lint\\src_copy"
+        "scanned_root": "%USERPROFILE%\\AppData\\Local\\Temp\\scada-negctl-hmx8iy27\\clock_lint\\src_copy"
       },
       "seed": {
         "seeded": "新增 新增_未登记时间口径.py（batch_runs.finished_at 未登记）"

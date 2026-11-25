@@ -14,9 +14,10 @@
 // 产出：.ui-shots/*.png（已被 .gitignore 忽略）
 const puppeteer = require('puppeteer-core')
 const fs = require('fs')
+const os = require('os')
 const path = require('path')
 
-const OUT = 'C:\\Users\\cxx\\scada-app\\.ui-shots'
+const OUT = path.join(os.homedir(), 'scada-app', '.ui-shots')
 fs.mkdirSync(OUT, { recursive: true })
 
 const ROUTES = [

@@ -2,8 +2,10 @@
 // 答辩场景最怕的就是「大屏数字冻住」——静态截图看不出来，必须隔几秒再采一次。
 const puppeteer = require('puppeteer-core')
 const fs = require('fs')
+const os = require('os')
+const path = require('path')
 
-const OUT = 'C:\\Users\\cxx\\scada-app\\.ui-shots'
+const OUT = path.join(os.homedir(), 'scada-app', '.ui-shots')
 const sleep = (ms) => new Promise(r => setTimeout(r, ms))
 const PWD = process.env.SCADA_PWD || 'admin123'
 

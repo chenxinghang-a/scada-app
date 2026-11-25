@@ -2,9 +2,11 @@
 // 之前所有验收都在 dev server（http://localhost:5173）上做的 —— 生产版是
 // **file:// 加载 asar 里的 dist**，CORS、绝对路径、路由模式、socket 地址全都不同。
 // 这里直接解包后的 dist 用 file:// 打开，看会不会白屏、接口通不通。
+const os = require('os')
+const path = require('path')
 const puppeteer = require('puppeteer-core')
 
-const DIST = 'file:///C:/Users/cxx/scada-app/.prod-check/app/dist/index.html'
+const DIST = 'file:///' + path.join(os.homedir(), 'scada-app', '.prod-check', 'app', 'dist', 'index.html').replace(/\\/g, '/')
 const sleep = (ms) => new Promise(r => setTimeout(r, ms))
 
 ;(async () => {
@@ -85,6 +87,6 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms))
     ? 'PASS 页面已挂载、首屏无 JS 错误、无资源加载失败（登录环节受 Chrome file:// 限制，不计入）'
     : 'FAIL 挂载=' + info.appMounted + ' 首屏JS错误=' + preLoginErrs + ' 首屏网络失败=' + preLoginNets))
 
-  await page.screenshot({ path: 'C:\\Users\\cxx\\scada-app\\.ui-shots\\prod-file.png' })
+  await page.screenshot({ path: path.join(os.homedir(), 'scada-app', '.ui-shots', 'prod-file.png') })
   await browser.close()
 })().catch(e => { console.error('FATAL', e); process.exit(1) })

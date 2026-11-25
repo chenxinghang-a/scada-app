@@ -14,11 +14,11 @@
 # 产物：reports/crash-recovery.json
 set -u
 
-EXE="${1:-C:/Users/cxx/AppData/Local/Programs/smartscada/resources/backend/scada-backend.exe}"
+EXE="${1:-$HOME/AppData/Local/Programs/smartscada/resources/backend/scada-backend.exe}"
 RUN_SECONDS="${2:-25}"
 DIR="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$DIR/reports/crash-recovery.json"
-PY="C:/Users/cxx/.workbuddy/binaries/python/envs/scada/Scripts/python.exe"
+PY="$HOME/.workbuddy/binaries/python/envs/scada/Scripts/python.exe"
 [ -x "$PY" ] || PY="python"
 
 BACKEND_DIR="$(dirname "$EXE")"

@@ -33,7 +33,7 @@ if (-not $db) { throw "找不到数据库：$($dbCandidates -join ', ')" }
 
 function Get-TableCount([string]$table) {
     # 用 System.Data.SQLite 不一定装了，改用 python（项目 venv 自带）
-    $py = "C:\Users\cxx\.workbuddy\binaries\python\envs\scada\Scripts\python.exe"
+    $py = Join-Path $env:USERPROFILE '.workbuddy\binaries\python\envs\scada\Scripts\python.exe'
     if (-not (Test-Path $py)) { $py = "python" }
     $code = "import sqlite3,sys;c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True);" +
             "print(c.execute('SELECT COUNT(*) FROM $table').fetchone()[0]);c.close()"
@@ -41,7 +41,7 @@ function Get-TableCount([string]$table) {
 }
 
 function Get-MaxTimestamp {
-    $py = "C:\Users\cxx\.workbuddy\binaries\python\envs\scada\Scripts\python.exe"
+    $py = Join-Path $env:USERPROFILE '.workbuddy\binaries\python\envs\scada\Scripts\python.exe'
     if (-not (Test-Path $py)) { $py = "python" }
     $code = "import sqlite3,sys;c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True);" +
             "r=c.execute('SELECT MAX(timestamp) FROM history_data').fetchone();print(r[0] or '');c.close()"

@@ -90,13 +90,15 @@ npm install
 
 1. 启动 Flask 后端（模拟模式）：
 ```bash
-cd C:\Users\cxx\WorkBuddy\Claw\industrial_scada
+# 后端仓库根目录
+cd industrial_scada
 python run.py
 ```
 
 2. 启动前端开发服务器：
 ```bash
-cd C:\Users\cxx\scada-app
+# 本仓库根目录
+cd scada-app
 npm run dev
 ```
 
@@ -113,7 +115,8 @@ npm run electron:dev
 ### 1. 打包 Python 后端
 
 ```bash
-cd C:\Users\cxx\WorkBuddy\Claw\industrial_scada
+# 后端仓库根目录
+cd industrial_scada
 pip install pyinstaller
 pyinstaller build.py
 ```
@@ -123,7 +126,8 @@ pyinstaller build.py
 ### 2. 打包 Electron 应用
 
 ```bash
-cd C:\Users\cxx\scada-app
+# 本仓库根目录
+cd scada-app
 npm run electron:build
 ```
 
@@ -187,7 +191,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/cleanup-smartscada.ps1
 - 回收站：C:/D: 两个桶永久清空（不用 Clear-RecycleBin —— 桶内条目多 / 并发写入时它会挂起）；
 - 诊断辅助：`tools/recycle-forensics.ps1` —— 解析回收站 `$I` 元数据定位「写入源」（60 秒；
   ⚠️ Git Bash 读不了 `$Recycle.Bin`——`ls | wc -l` 会假报 0，必须用本工具 / PS 检查）；
-- 日志：`C:\Users\cxx\.scada-cleanup\logs\`（每次运行一条，可审计）。
+- 日志：`%USERPROFILE%\.scada-cleanup\logs\`（每次运行一条，可审计）。
 
 > 设计要点：本机删除受 safe-delete 守卫约束（循环批量删除被拒；单目标偶发被拒）。
 > 工具采用「归拢到单一容器 → 单目标删除 → robocopy /MIR 兜底 → 遗留容器下轮自愈」保证最终一致。

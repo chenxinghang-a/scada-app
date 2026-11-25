@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-10-25T02:25:17",
-  "db": "C:/Users/cxx/wb_tmp/out-v7/dist/scada-backend/_internal/data/scada_simulated.db",
+  "db": "%USERPROFILE%/wb_tmp/out-v7/dist/scada-backend/_internal/data/scada_simulated.db",
   "window_hours": 1,
   "total_records": 1,
   "records_in_window": 1,

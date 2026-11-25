@@ -4,13 +4,13 @@
   "claim": "DATA-14",
   "verdict": "insufficient",
   "metrics": {
-    "audited_db": "C:\\Users\\cxx\\scada-app\\backend\\src\\data\\scada_simulated.db",
+    "audited_db": "%USERPROFILE%\\scada-app\\backend\\src\\data\\scada_simulated.db",
     "audited_latest": "2026-10-26 05:03:44",
-    "runtime_file": "C:\\Users\\cxx\\scada-app\\backend\\src\\data\\runtime.json",
+    "runtime_file": "%USERPROFILE%\\scada-app\\backend\\src\\data\\runtime.json",
     "runtime_mode": "simulated",
     "runtime_pid": 41464,
     "runtime_port": 5000,
-    "expected_db": "C:\\Users\\cxx\\scada-app\\backend\\src\\data\\scada_simulated.db",
+    "expected_db": "%USERPROFILE%\\scada-app\\backend\\src\\data\\scada_simulated.db",
     "live": false,
     "reason": "本实例未运行，也没有其他活实例 —— 此时不做对象判定"
   },

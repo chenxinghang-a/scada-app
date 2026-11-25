@@ -6,9 +6,12 @@
 这份 spec 把"能改能重打"这条链补回来。
 """
 import os
+from pathlib import Path
 from PyInstaller.utils.hooks import collect_submodules
 
-SRC = r'C:\Users\cxx\scada-app\backend\src'
+# 本 spec 放在仓库的 tools/ 下，上跳两级即仓库根（spec 由 PyInstaller 执行时 __file__ 可用）。
+ROOT = Path(__file__).resolve().parent.parent
+SRC = str(ROOT / 'backend' / 'src')
 
 # 业务包 + 资源目录：既作为 datas 落盘（模板/配置/静态资源要能被按路径打开），
 # 也通过 hiddenimports 编进 PYZ（模块要能被 import）。
@@ -34,7 +37,7 @@ for pkg in ('存储层', '展示层', '报警层', '智能层', '用户层', '�
     hiddenimports += collect_submodules(pkg)
 
 a = Analysis(
-    [r'C:\Users\cxx\scada-app\backend\build_entry.py'],
+    [str(ROOT / 'backend' / 'build_entry.py')],
     pathex=[SRC],
     binaries=[],
     datas=datas,

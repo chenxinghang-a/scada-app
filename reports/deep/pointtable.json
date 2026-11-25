@@ -27,7 +27,7 @@
     "length_mismatch": 0,
     "missing_unit": 0,
     "duplicate": 0,
-    "io_list": "C:\\Users\\cxx\\scada-app\\reports\\deep\\io-list.csv"
+    "io_list": "%USERPROFILE%\\scada-app\\reports\\deep\\io-list.csv"
   },
   "findings": [],
   "ground_truth": "IPC-4 字节序定义 + 设备手册（devices_modbus_sim.yaml 声明 ABCD）+ 参考实现独立复算",

@@ -1,7 +1,7 @@
 {
   "generated_at": "2026-10-25T02:37:09+08:00",
-  "backend": "C:/Users/cxx/wb_tmp/out-v7/dist/scada-backend/scada-backend.exe",
-  "db": "C:/Users/cxx/wb_tmp/out-v7/dist/scada-backend/_internal/data/scada_simulated.db",
+  "backend": "%USERPROFILE%/wb_tmp/out-v7/dist/scada-backend/scada-backend.exe",
+  "db": "%USERPROFILE%/wb_tmp/out-v7/dist/scada-backend/_internal/data/scada_simulated.db",
   "run_seconds": 25,
   "before":        {"history": 323916, "realtime": 83, "max_timestamp": "2026-10-25 02:36:23.188035"},
   "after_run":     {"history": 325135, "realtime": 83},

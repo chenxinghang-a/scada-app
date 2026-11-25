@@ -1,7 +1,7 @@
 {
   "requirement": "OPS-02 设备状态类寄存器必须产出合法状态码（0-5）",
   "collected_at": "2026-10-25T02:53:54",
-  "db": "C:\\Users\\cxx\\wb_tmp\\out-v8\\dist\\scada-backend\\_internal\\data\\scada_simulated.db",
+  "db": "%USERPROFILE%\\wb_tmp\\out-v8\\dist\\scada-backend\\_internal\\data\\scada_simulated.db",
   "note": "v8 起 55 秒内新写入的行；修复前同一查询 max=150",
   "status_registers": [
     {

@@ -11,17 +11,17 @@
 #                                release*.prev* / release.old / release-partial-*
 #        industrial_scada dist : *.prev* / *.wrongenv*
 #      Overflow items are consolidated (instant same-volume rename) into ONE trash folder
-#      under C:\Users\cxx\.scada-cleanup\, then that folder is deleted with a SINGLE
+#      under %USERPROFILE%\.scada-cleanup\, then that folder is deleted with a SINGLE
 #      Remove-Item call.  (The local safe-delete guard rejects looped multi-target
 #      Remove-Item, but single-target calls pass -- verified 2026-10-14.)
 #   2. -Archive (optional): pack the trash folder into one low-compression .7z under
-#      C:\Users\cxx\.scada-cleanup\archive\ BEFORE deleting it.  Newest 2 packs are kept;
+#      %USERPROFILE%\.scada-cleanup\archive\ BEFORE deleting it.  Newest 2 packs are kept;
 #      older packs are swept into the trash as well.
 #   3. -ArchiveOldVersions (optional): archive historical %LOCALAPPDATA%\Programs\
 #      SmartSCADA.v* folders via archive-old-versions.ps1 (keeps newest 1 + one .7z).
 #   4. Empty the Recycle Bin -- permanently.  Owner rule (2026-10-14):
 #      "每次任务完成后清理回收站（永久清掉）".
-#   5. Write a report to C:\Users\cxx\.scada-cleanup\logs\ (newest 50 logs kept).
+#   5. Write a report to %USERPROFILE%\.scada-cleanup\logs\ (newest 50 logs kept).
 #
 # Notes:
 #   * On this box a Remove-Item may report "trash-failed" and still delete (fallback
@@ -36,7 +36,7 @@ param(
 
 $ErrorActionPreference = 'Continue'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$CleanupRoot = 'C:\Users\cxx\.scada-cleanup'
+$CleanupRoot = Join-Path $env:USERPROFILE '.scada-cleanup'
 $logLines = New-Object System.Collections.Generic.List[string]
 function Log([string]$m) { Write-Host $m; $logLines.Add($m) | Out-Null }
 function FreeGB { [math]::Round((Get-PSDrive C).Free / 1GB, 2) }
@@ -85,7 +85,7 @@ if ($oldTrashes.Count -gt 0) {
 # ---------------------------------------------------------------- 1) sweep
 $locations = @(
     @{  Name = 'scada-app'
-        Path = 'C:\Users\cxx\scada-app'
+        Path = Join-Path $env:USERPROFILE 'scada-app'
         Patterns = @(
             'backend.prev-*', 'backend.stale-*',
             'dist.prev-*', 'dist-dbg.prev-*', 'dist.corrupt-*',
@@ -93,7 +93,7 @@ $locations = @(
         )
     },
     @{  Name = 'industrial_scada/dist'
-        Path = 'C:\Users\cxx\WorkBuddy\Claw\industrial_scada\dist'
+        Path = Join-Path $env:USERPROFILE 'WorkBuddy\Claw\industrial_scada\dist'
         Patterns = @('*.prev*', '*.wrongenv*')
     }
 )

@@ -1,6 +1,6 @@
 {
   "generated_at": "2026-10-25T02:21:57",
-  "db": "C:/Users/cxx/wb_tmp/out-v7/dist/scada-backend/_internal/data/scada_simulated.db",
+  "db": "%USERPROFILE%/wb_tmp/out-v7/dist/scada-backend/_internal/data/scada_simulated.db",
   "tables": {
     "realtime_data": {
       "rows": 83,
