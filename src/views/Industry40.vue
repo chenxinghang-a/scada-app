@@ -132,7 +132,7 @@
                     </template>
                   </el-table-column>
                   <el-table-column label="趋势" width="70">
-                    <template #="{row}"><span :class="'trend trend--' + (row.trend || 'stable')">{{ trendArrow(row.trend) }}</span></template>
+                    <template #="{row}"><span :class="'trend trend--' + trendDirection(row.trend)">{{ trendArrow(row.trend) }}</span></template>
                   </el-table-column>
                   <el-table-column label="异常数" width="80">
                     <template #="{row}">
@@ -639,6 +639,7 @@ import {
   isoGradeType,
   asStr,
   asNum,
+  trendDirection,
   trendArrow,
   fmtTime,
   toList,

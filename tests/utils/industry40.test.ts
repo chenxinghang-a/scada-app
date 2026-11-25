@@ -28,6 +28,7 @@ import {
   isoGradeType,
   asStr,
   asNum,
+  trendDirection,
   trendArrow,
   fmtTime,
   toList,
@@ -270,12 +271,22 @@ describe('asNum —— unknown → number | undefined', () => {
   })
 })
 
-describe('trendArrow', () => {
+describe('trendDirection / trendArrow', () => {
   it('rising ↑ / falling ↓ / 其余 →', () => {
     expect(trendArrow('rising')).toBe('↑')
     expect(trendArrow('falling')).toBe('↓')
     expect(trendArrow('stable')).toBe('→')
     expect(trendArrow('')).toBe('→')
+  })
+
+  it('兼容后端 HealthTrend 对象（direction 字段），绝不返回 [object Object]', () => {
+    expect(trendDirection({ direction: 'rising', slope: 0.2 })).toBe('rising')
+    expect(trendDirection({ direction: 'falling' })).toBe('falling')
+    expect(trendDirection({})).toBe('stable')
+    expect(trendDirection(null)).toBe('stable')
+    expect(trendArrow({ direction: 'rising' })).toBe('↑')
+    expect(trendArrow({ direction: 'falling' })).toBe('↓')
+    expect(trendArrow({ direction: 'stable' })).toBe('→')
   })
 })
 

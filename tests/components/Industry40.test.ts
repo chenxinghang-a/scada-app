@@ -47,6 +47,7 @@ describe('Industry40', () => {
   describe('接线守卫 —— 逻辑必须留在纯函数层', () => {
     it('Industry40.vue 确实导入了 @/utils/industry40', () => {
       expect(CODE).toContain("from '@/utils/industry40'")
+      expect(CODE).toContain('trendDirection(row.trend)')
     })
 
     it('bandColorOf 走 bandTokenOf 组合，不把取 token 逻辑内联回来', () => {

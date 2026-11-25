@@ -249,9 +249,22 @@ export function asNum(v: unknown): number | undefined {
   return typeof n === 'number' && Number.isFinite(n) ? n : undefined
 }
 
+export type HealthTrendInput = string | { direction?: unknown } | null | undefined
+
+/** 提取趋势方向（兼容字符串与后端 HealthTrend 对象，避免 [object Object] 拼入类名）。 */
+export function trendDirection(t: HealthTrendInput): string {
+  if (typeof t === 'string') return t || 'stable'
+  if (t && typeof t === 'object') {
+    const dir = (t as { direction?: unknown }).direction
+    return typeof dir === 'string' && dir ? dir : 'stable'
+  }
+  return 'stable'
+}
+
 /** 趋势箭头。原 `Industry40.vue:928`。 */
-export function trendArrow(t: string): string {
-  return t === 'rising' ? '↑' : t === 'falling' ? '↓' : '→'
+export function trendArrow(t: HealthTrendInput): string {
+  const dir = trendDirection(t)
+  return dir === 'rising' ? '↑' : dir === 'falling' ? '↓' : '→'
 }
 
 /**

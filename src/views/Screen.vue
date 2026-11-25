@@ -281,7 +281,7 @@ async function loadI40() {
           const cc0 = await industry40Api.getSPC(spcProbe.value.device, spcProbe.value.register)
             .catch(() => null) as any
           if (disposed) return
-          const xb0 = cc0?.control_chart?.xbar || {}
+          const xb0 = cc0?.control_chart?.xbar_chart || cc0?.control_chart?.xbar || cc0?.xbar_chart || {}
           if (Array.isArray(xb0.points) && xb0.points.length > 1) {
             renderSPCChart({ values: xb0.points, ucl: xb0.ucl, cl: xb0.cl, lcl: xb0.lcl })
             spcEmpty.value = false
@@ -303,7 +303,7 @@ async function loadI40() {
             const spcData = await industry40Api.getSPC(dev.device_id, r.name).catch(() => null) as any
             if (disposed) return
             const cc = spcData?.control_chart
-            const xbar = cc?.xbar || {}
+            const xbar = cc?.xbar_chart || cc?.xbar || spcData?.xbar_chart || {}
             if (Array.isArray(xbar.points) && xbar.points.length > 1) {
               renderSPCChart({ values: xbar.points, ucl: xbar.ucl, cl: xbar.cl, lcl: xbar.lcl })
               rendered = true

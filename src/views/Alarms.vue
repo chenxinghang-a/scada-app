@@ -165,7 +165,7 @@
                 link
                 size="small"
                 :loading="isPending(row)"
-                @click="acknowledge(row.alarm_id || row.id)"
+                @click="acknowledge(row)"
               >确认</el-button>
             </template>
           </el-table-column>
@@ -305,12 +305,14 @@ function clearSelection() {
   tableRef.value?.clearSelection?.()
 }
 
-async function acknowledge(id: string | number) {
-  const alarmId = id == null ? '' : String(id)
+async function acknowledge(target: any) {
+  const alarm = target && typeof target === 'object'
+    ? target
+    : alarms.value.find(a => String(a.alarm_id) === String(target) || String(a.id) === String(target))
+  const rawId = alarm?.alarm_id ?? alarm?.id ?? (typeof target === 'object' ? '' : target)
+  const alarmId = rawId == null ? '' : String(rawId)
   if (!alarmId) return
-  // 后端按 alarm_id（规则ID）+ device_id + register_name 定位记录，传数据库自增 id 会确认失败
-  const alarm = alarms.value.find(a => String(a.alarm_id) === alarmId || String(a.id) === alarmId)
-  // 同一 alarm_id 可能出现在多台设备上，按 设备+规则ID 去重，避免重复提交
+  // 同一 alarm_id 可能出现在多台设备上，必须优先按被点击行（row）定位 device_id + register_name
   const key = `${alarm?.device_id || ''}:${alarmId}`
   if (pendingAcks.has(key)) return
   pendingAcks.add(key)
@@ -318,7 +320,8 @@ async function acknowledge(id: string | number) {
   try {
     const res: any = await alarmsApi.acknowledge(alarmId, alarm?.device_id, alarm?.register_name)
     if (res && res.success === false) { ElMessage.error(res.message || '报警确认失败'); return }
-    ElMessage.success('报警已确认')
+    if (res?.output_ok === false) ElMessage.warning(res.message || '报警已确认，但声光输出状态未确认')
+    else ElMessage.success('报警已确认')
     refreshAlarms()
   } catch (e: any) {
     console.warn('[Alarms] 确认失败:', e?.message || e)
@@ -341,7 +344,7 @@ async function acknowledgeSelected() {
   } catch { return }
 
   batchAcking.value = true
-  let ok = 0, fail = 0, skipped = 0
+  let ok = 0, fail = 0, skipped = 0, outputUnverified = 0
   for (const a of targets) {
     const alarmId = String(a.alarm_id || a.id || '')
     const key = `${a.device_id || ''}:${alarmId}`
@@ -351,7 +354,10 @@ async function acknowledgeSelected() {
     try {
       const res: any = await alarmsApi.acknowledge(alarmId, a.device_id, a.register_name)
       if (res && res.success === false) fail++
-      else ok++
+      else {
+        ok++
+        if (res?.output_ok === false) outputUnverified++
+      }
     } catch (e: any) {
       console.warn('[Alarms] 批量确认失败:', e?.message || e)
       fail++
@@ -363,7 +369,8 @@ async function acknowledgeSelected() {
   batchAcking.value = false
   await refreshAlarms()
   const tail = skipped ? `，跳过重复提交 ${skipped} 条` : ''
-  if (fail) ElMessage.warning(`批量确认完成：成功 ${ok} 条，失败 ${fail} 条${tail}`)
+  const outputTail = outputUnverified ? `，其中 ${outputUnverified} 条声光输出未确认` : ''
+  if (fail || outputUnverified) ElMessage.warning(`批量确认完成：成功 ${ok} 条，失败 ${fail} 条${outputTail}${tail}`)
   else ElMessage.success(`已确认 ${ok} 条报警${tail}`)
 }
 
