@@ -1,4 +1,5 @@
 import api from './request'
+import type { ScadaEdition } from './system'
 
 export interface LoginParams {
   username: string
@@ -10,6 +11,7 @@ export interface UserInfo {
   display_name: string
   role: string
   role_name: string
+  must_change_password?: boolean
 }
 
 export const authApi = {
@@ -22,6 +24,7 @@ export const authApi = {
       /** 首次登录/密码被重置时后端返回 'must_change_password' */
       status?: string
       must_change_password?: boolean
+      edition?: ScadaEdition | string
       message?: string
     } | null>
   },

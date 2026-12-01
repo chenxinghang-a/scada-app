@@ -46,6 +46,8 @@ export interface AlarmStatistics {
   enabled_rules: number
 }
 
+export type ScadaEdition = 'simulator' | 'real' | 'standard'
+
 export interface SystemStatus {
   version: string
   /**
@@ -59,6 +61,8 @@ export interface SystemStatus {
   collector: CollectorStats
   uptime_seconds: number
   simulation_mode: boolean
+  edition?: ScadaEdition
+  edition_locked?: boolean
   database: DatabaseInfo
   start_time: string | null
 }
@@ -139,6 +143,8 @@ export interface HealthStatus {
   modules: Record<string, unknown>
   checks: Record<string, boolean>
   unhealthy_modules: string[]
+  edition?: ScadaEdition
+  edition_locked?: boolean
 }
 
 export const systemApi = {
@@ -151,7 +157,12 @@ export const systemApi = {
   },
 
   getSimulationMode() {
-    return api.get('/system/simulation-mode') as Promise<{ simulation_mode: boolean }>
+    return api.get('/system/simulation-mode') as Promise<{
+      simulation_mode: boolean
+      edition?: ScadaEdition | string
+      edition_locked?: boolean
+      can_switch?: boolean
+    }>
   },
 
   setSimulationMode(enabled: boolean) {
@@ -166,8 +177,8 @@ export const systemApi = {
     return api.put('/config', { section, data }) as Promise<{ success: boolean }>
   },
 
-  getHealth() {
-    return api.get('/health/status') as Promise<HealthStatus>
+  getHealth(silent = false) {
+    return api.get('/health/status', silent ? ({ _silent: true } as any) : undefined) as Promise<HealthStatus>
   },
 
   getHealthModules() {

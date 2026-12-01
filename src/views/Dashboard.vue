@@ -309,6 +309,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { systemApi, devicesApi, dataApi, alarmsApi, industry40Api, type DeviceStatus, type SystemStatus, type Alarm } from '@/api'
 import { getAuthToken, getWsBaseUrl } from '@/api/request'
 import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
 import { showActionError } from '@/utils/error'
 import { registerScadaTheme, scadaThemeName, applyScadaTheme } from '@/utils/echartsTheme'
 // 纯函数层（设备状态分类 / 实时数据与 WS 报文解析 / 质量码归一化 / 趋势缓冲裁剪）。
@@ -342,6 +343,7 @@ import {
 } from '@/utils/dashboard'
 
 const authStore = useAuthStore()
+const appStore = useAppStore()
 
 // 统一图表主题（幂等注册）
 registerScadaTheme(echarts)
@@ -524,6 +526,7 @@ onUnmounted(() => {
   themeObserver = null
   trendChart?.dispose()
   trendChart = null
+  socket?.off()
   socket?.disconnect()
   socket = null
 })
@@ -537,14 +540,22 @@ function setPollInterval(ms: number) {
 
 // ========== 数据加载 ==========
 async function loadData() {
-  if (loadDataInProgress) return
+  if (loadDataInProgress || isUnmounted) return
   loadDataInProgress = true
   const gen = ++loadGeneration
   try {
-    // 1. 先加载 realtime 数据填充缓存（确保首次不显示 "--"）
-    try {
-      const data = await dataApi.getRealtime() as any
-      if (gen !== loadGeneration) return
+    // 并行拉取实时点位、系统状态与报警数据，避免串行瀑布阻塞首屏和定时刷新
+    const [realtimeRes, statusRes, activeRes, historyRes] = await Promise.allSettled([
+      dataApi.getRealtime(),
+      systemApi.getStatus(),
+      alarmsApi.getActive(),
+      alarmsApi.getAll({ limit: 50 }),
+    ])
+    if (gen !== loadGeneration || isUnmounted) return
+
+    // 1. realtime 数据填充缓存（确保首次不显示 "--"）
+    if (realtimeRes.status === 'fulfilled') {
+      const data = realtimeRes.value as any
       if (data?.data) {
         data.data.forEach((item: any) => {
           // 解析逻辑在纯函数层（`parseRealtimeItem`）：缺字段 / 值不可解析一律返回 null，
@@ -561,24 +572,34 @@ async function loadData() {
         })
         updateTrendChart(data.data)
       }
-    } catch (e: any) { console.warn('[Dashboard] 加载失败:', e?.message || e) }
+    } else {
+      console.warn('[Dashboard] 实时数据加载失败:', realtimeRes.reason?.message || realtimeRes.reason)
+    }
 
-    // 2. 加载系统状态
-    try {
-      const status = await systemApi.getStatus()
-      if (gen !== loadGeneration) return
-      // 接口返回缺少 devices → 视为失败并显式暴露（此前会被静默跳过，界面永远空白）
-      if (!status || typeof status !== 'object' || !status.devices) {
-        throw new Error('接口 /api/system/status 返回缺少 devices 字段')
+    // 2. 系统状态
+    if (statusRes.status === 'fulfilled') {
+      const status = statusRes.value
+      try {
+        // 接口返回缺少 devices → 视为失败并显式暴露（此前会被静默跳过，界面永远空白）
+        if (!status || typeof status !== 'object' || !status.devices) {
+          throw new Error('接口 /api/system/status 返回缺少 devices 字段')
+        }
+        appStore.applyEdition(status.edition, status.edition_locked)
+        updateKPI(status)
+        updateDeviceGrid(status)
+        updateStatusBar(status)
+        deviceLoadState.value = 'ok'
+        deviceLoadError.value = ''
+      } catch (e: any) {
+        const reason = e?.message || String(e)
+        console.warn('[Dashboard] 系统状态加载失败:', reason)
+        deviceLoadState.value = 'error'
+        deviceLoadError.value = reason
+        statusDotClass.value = 'status-dot--danger'
+        statusText.value = '连接异常'
       }
-      updateKPI(status)
-      updateDeviceGrid(status)
-      updateStatusBar(status)
-      deviceLoadState.value = 'ok'
-      deviceLoadError.value = ''
-    } catch (e: any) {
-      if (gen !== loadGeneration) return
-      const reason = e?.message || String(e)
+    } else {
+      const reason = statusRes.reason?.message || String(statusRes.reason)
       console.warn('[Dashboard] 系统状态加载失败:', reason)
       deviceLoadState.value = 'error'
       deviceLoadError.value = reason
@@ -586,26 +607,19 @@ async function loadData() {
       statusText.value = '连接异常'
     }
 
-    // 3. 加载报警
-    try {
-      // KPI 卡片说的是「活动报警」，未确认/CRIT/HIGH/MED 必须同口径取自 /alarms/active。
-      // 原先只用 getAll(limit:50) 的历史列表算 unacked —— 一条早已恢复、但从没被确认的
-      // 旧报警会让卡片显示「活动报警 0 条 / 未确认 1」，自相矛盾（2026-10-23 实测）。
-      const [activeRes, historyRes] = await Promise.all([
-        alarmsApi.getActive().catch(() => null),
-        alarmsApi.getAll({ limit: 50 }).catch(() => null),
-      ])
-      if (gen !== loadGeneration) return
-      const active = activeRes?.alarms || []
+    // 3. 报警数据
+    if (activeRes.status === 'fulfilled' || historyRes.status === 'fulfilled') {
+      const active = activeRes.status === 'fulfilled' ? (activeRes.value?.alarms || []) : []
+      const history = historyRes.status === 'fulfilled' ? (historyRes.value?.alarms || []) : []
       // 右侧「实时报警」面板优先显示活动报警；没有活动报警时退回最近的确认记录
-      alarms.value = active.length ? active : (historyRes?.alarms || [])
+      alarms.value = active.length ? active : history
       latestAlarm.value = alarms.value.find((a: Alarm) => !a.acknowledged) || null
       kpi.alarmCount = active.length
       kpi.unacked = active.filter((a: Alarm) => !a.acknowledged).length
       kpi.crit = active.filter((a: Alarm) => a.alarm_level === 'critical').length
       kpi.high = active.filter((a: Alarm) => a.alarm_level === 'warning').length
       kpi.med = active.filter((a: Alarm) => a.alarm_level === 'info').length
-    } catch (e: any) { console.warn('[Dashboard] 加载失败:', e?.message || e) }
+    }
   } finally {
     loadDataInProgress = false
   }
@@ -653,7 +667,11 @@ function updateKPI(stats: SystemStatus) {
   }
   if (stats.uptime_seconds !== undefined) {
     kpi.uptime = formatUptime(stats.uptime_seconds)
-    kpi.mode = stats.simulation_mode ? '模拟模式' : '真实设备'
+    kpi.mode = appStore.isSimulatorEdition
+      ? '模拟版'
+      : appStore.isRealEdition
+        ? (stats.simulation_mode ? '模拟调试' : '真实版')
+        : (stats.simulation_mode ? '模拟模式' : '真实设备')
   }
   if (stats.database) kpi.dbRecords = stats.database.total_records || 0
 }
@@ -1864,4 +1882,16 @@ function connectSocket() {
 .status-right { margin-left: auto; display: flex; gap: var(--space-3); }
 .status-link { color: var(--color-brand); font-size: var(--font-xs); text-decoration: none; }
 .status-link:hover { text-decoration: underline; }
+
+@media (max-width: 1280px) {
+  .kpi-row {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (max-width: 1080px) {
+  .main-area {
+    grid-template-columns: 1.55fr 1fr;
+  }
+}
 </style>

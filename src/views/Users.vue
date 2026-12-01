@@ -258,7 +258,22 @@ async function resetPassword(user: User) {
 }
 
 function actionLabel(action: string) {
-  const map: Record<string, string> = { login: '登录', login_failed: '登录失败', register: '注册', change_password: '改密', update_user: '更新用户', delete_user: '删除用户' }
+  const map: Record<string, string> = {
+    login: '登录',
+    login_failed: '登录失败',
+    logout: '退出登录',
+    register: '注册',
+    change_password: '改密',
+    force_change_password: '强制改密',
+    update_user: '更新用户',
+    delete_user: '删除用户',
+    estop: '紧急停机',
+    estop_reset: '复位急停',
+    control_write: '控制写入',
+    bypass_interlock: '旁路联锁',
+    approve_bypass: '批准旁路',
+    reject_bypass: '拒绝旁路',
+  }
   return map[action] || action
 }
 </script>
@@ -268,8 +283,7 @@ function actionLabel(action: string) {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4);
-  background: var(--bg-page);
+  padding: 0;
   color: var(--text-primary);
 }
 

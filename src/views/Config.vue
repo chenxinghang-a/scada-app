@@ -205,6 +205,9 @@
               </div>
               <div class="panel__body">
                 <el-descriptions :column="2" border>
+                  <el-descriptions-item label="版本形态">
+                    <span class="tag" :class="editionBadgeClass">{{ editionLabel }}</span>
+                  </el-descriptions-item>
                   <el-descriptions-item label="运行模式">
                     <span class="tag" :class="systemStatus?.simulation_mode ? 'tag--warning' : 'tag--success'">
                       {{ systemStatus?.simulation_mode ? '模拟模式' : '实时模式' }}
@@ -343,8 +346,17 @@
                       </span>
                     </el-form-item>
                     <el-form-item label="切换模式">
-                      <el-switch v-model="simulationMode" active-text="模拟" inactive-text="实时" @change="toggleSimulationMode" />
-                      <span class="field-hint">切换会中断当前采集，需二次确认</span>
+                      <el-switch
+                        v-model="simulationMode"
+                        :disabled="appStore.editionLocked"
+                        active-text="模拟"
+                        inactive-text="实时"
+                        @change="toggleSimulationMode"
+                      />
+                      <span v-if="appStore.editionLocked" class="field-hint field-hint--locked">
+                        当前安装包已锁定为【{{ editionLockedName }}】，模拟版与真实版独立安装、互不干扰，不支持热切换
+                      </span>
+                      <span v-else class="field-hint">切换会中断当前采集，需二次确认</span>
                     </el-form-item>
                   </el-form>
                 </div>
@@ -497,6 +509,7 @@
 <script setup lang="ts">
 import { ref, onMounted, reactive, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useAppStore } from '@/stores/app'
 import {
   systemApi,
   devicesApi,
@@ -534,6 +547,19 @@ import {
 
 // 从 package.json 读取版本号
 const appVersion = __APP_VERSION__ || 'v1.0.0'
+const appStore = useAppStore()
+
+const editionLabel = computed(() => {
+  if (appStore.isSimulatorEdition) return '模拟版'
+  if (appStore.isRealEdition) return '真实版'
+  return '标准版'
+})
+const editionBadgeClass = computed(() => {
+  if (appStore.isSimulatorEdition) return 'tag--warning'
+  if (appStore.isRealEdition) return 'tag--success'
+  return 'tag--info'
+})
+const editionLockedName = computed(() => (appStore.isSimulatorEdition ? '模拟版' : appStore.isRealEdition ? '真实版' : '当前版本'))
 
 const activeTab = ref('system')
 const devices = ref<Device[]>([])
@@ -631,19 +657,17 @@ const dbTables = computed(() => buildDbTables(dbInfo.value))
 // assignKnownKeys / asRecord：已移至 @/utils/config（键回填与 unknown 收敛；导入口径差异见该模块注释）
 
 onMounted(async () => {
-  try { const data = await devicesApi.getAll(); devices.value = data.devices || [] } catch (e) { console.warn('[Config] 加载设备列表失败:', errorMessage(e)) }
-  loadConfig()
-  loadEnergyConfig()
-  loadSystemStatus()
-  loadAlarmRules()
-  loadSimulationMode()
-  loadHealthStatus()
-  loadAlarmOutputConfig()
-  loadAlarmEscalation()
-  loadArchiveConfig()
-  loadSignalTowerConfig()
-  loadBroadcastHardwareConfig()
-  loadLoggingConfig()
+  await Promise.allSettled([
+    devicesApi.getAll().then(data => { devices.value = data.devices || [] }).catch(e => { console.warn('[Config] 加载设备列表失败:', errorMessage(e)) }),
+    loadConfig(),
+    loadEnergyConfig(),
+    loadSystemStatus(),
+    loadAlarmRules(),
+    loadSimulationMode(),
+    loadHealthStatus(),
+    loadAlarmOutputBundle(),
+    loadBroadcastHardwareConfig(),
+  ])
 })
 
 async function loadConfig() {
@@ -672,10 +696,19 @@ async function loadConfig() {
         if (c.database.compression?.enabled != null) config.database.compression = !!c.database.compression.enabled
         if (c.database.compression?.interval_hours != null) config.database.compression_interval = c.database.compression.interval_hours
       }
+      // 同步日志与归档段（避免重复请求 /config）
+      const lc = c.logging
+      if (lc) {
+        if (lc.level) loggingConfig.level = lc.level
+        if (lc.file) Object.assign(loggingConfig.file, lc.file)
+      }
+      assignKnownKeys(archiveConfig, c.archive)
       // 仅在成功读到后端配置时记录基线，否则加载失败会误显示"已保存"
       markBaseline('system', config.system)
       markBaseline('collection', config.collection)
       markBaseline('database', config.database)
+      markBaseline('logging', loggingConfig)
+      markBaseline('archive', archiveConfig)
     }
   } catch (e) { console.warn('[Config] 加载系统配置失败:', errorMessage(e)) }
 }
@@ -797,10 +830,19 @@ async function loadSimulationMode() {
   try {
     const data = await systemApi.getSimulationMode()
     simulationMode.value = data.simulation_mode
+    const locked = typeof data.edition_locked === 'boolean'
+      ? data.edition_locked
+      : (typeof data.can_switch === 'boolean' ? !data.can_switch : undefined)
+    appStore.applyEdition(data.edition, locked)
   } catch (e) { console.warn('[Config] 加载模拟模式失败:', errorMessage(e)) }
 }
 
 async function toggleSimulationMode(val: boolean) {
+  if (appStore.editionLocked) {
+    simulationMode.value = !val
+    ElMessage.warning(`当前安装包已锁定为【${editionLockedName.value}】，不支持热切换运行模式`)
+    return
+  }
   try {
     const modeName = val ? '模拟模式' : '实时模式'
     await ElMessageBox.confirm(
@@ -809,6 +851,7 @@ async function toggleSimulationMode(val: boolean) {
       { confirmButtonText: '确定切换', cancelButtonText: '取消', type: 'warning' }
     )
     await systemApi.setSimulationMode(val)
+    appStore.simulationMode = val
     ElMessage.success(`已切换为${modeName}`)
   } catch (e) {
     // ElMessageBox 取消时 reject 的是字符串 'cancel'（非 Error）
@@ -826,13 +869,24 @@ async function loadHealthStatus() {
   } catch (e) { console.warn('[Config] 健康状态加载失败:', errorMessage(e)) }
 }
 
-async function loadAlarmOutputConfig() {
+// 统一加载报警输出、报警升级与信号灯塔配置（单次请求，避免重复拉取 /alarm-output/config）
+async function loadAlarmOutputBundle() {
   try {
-    // 后端返回 {success, config}（api_alarms.py:328）。原实现把**整个响应**塞进表单模型，
-    // 会让 success/config 两个键混进表单并随保存原样 PUT 回后端；这里改读 config 段并按同名键回填。
     const data = await alarmsApi.getAlarmOutputConfig()
-    assignKnownKeys(alarmOutputConfig, data?.config)
+    const cfg = data?.config
+    assignKnownKeys(alarmOutputConfig, cfg)
+    assignKnownKeys(alarmEscalation, cfg?.escalation)
+    if (cfg) {
+      const st: ModbusOutputDevice & { enabled?: boolean } = cfg.signal_tower || cfg
+      if (st.enabled !== undefined) signalTower.enabled = st.enabled
+      if (st.host) signalTower.host = st.host
+      if (st.port) signalTower.port = st.port
+      if (st.slave_id) signalTower.slave_id = st.slave_id
+      if (st.do_mapping) Object.assign(signalTower.do_mapping, st.do_mapping)
+    }
     markBaseline('alarmOutput', alarmOutputConfig)
+    markBaseline('alarmEscalation', alarmEscalation)
+    markBaseline('signalTower', signalTower)
   } catch (e) { console.warn('[Config] 报警输出配置加载失败:', errorMessage(e)) }
 }
 
@@ -846,40 +900,7 @@ async function saveAlarmOutputConfig() {
   finally { savingSection.value = '' }
 }
 
-async function loadAlarmEscalation() {
-  try {
-    // 原实读 data.escalation：该接口响应是 {success, config}，escalation 在 config 段内。
-    const data = await alarmsApi.getAlarmOutputConfig()
-    assignKnownKeys(alarmEscalation, data?.config?.escalation)
-    markBaseline('alarmEscalation', alarmEscalation)
-  } catch (e) { console.warn('[Config] 报警升级配置加载失败:', errorMessage(e)) }
-}
-
-function loadArchiveConfig() {
-  systemApi.getConfig().then(data => {
-    assignKnownKeys(archiveConfig, data?.config?.archive)
-    markBaseline('archive', archiveConfig)
-  }).catch((e) => { console.warn('[Config] 归档配置加载失败:', errorMessage(e)) })
-}
-
 // ========== 报警输出硬件配置 ==========
-async function loadSignalTowerConfig() {
-  try {
-    const data = await alarmsApi.getAlarmOutputConfig()
-    const cfg = data?.config
-    if (cfg) {
-      // 有 signal_tower 段就用它，否则退化为整个 alarm_output 段（保留原实现语义）
-      const st: ModbusOutputDevice & { enabled?: boolean } = cfg.signal_tower || cfg
-      if (st.enabled !== undefined) signalTower.enabled = st.enabled
-      if (st.host) signalTower.host = st.host
-      if (st.port) signalTower.port = st.port
-      if (st.slave_id) signalTower.slave_id = st.slave_id
-      if (st.do_mapping) Object.assign(signalTower.do_mapping, st.do_mapping)
-    }
-    markBaseline('signalTower', signalTower)
-  } catch (e) { console.warn('[Config] 光柱配置加载失败:', errorMessage(e)) }
-}
-
 async function saveSignalTower() {
   savingSection.value = 'signalTower'
   try {
@@ -919,19 +940,6 @@ async function saveBroadcastHardware() {
     ElMessage.success('广播系统配置已保存')
   } catch (e) { showActionError('保存广播配置', e) }
   finally { savingSection.value = '' }
-}
-
-// ========== 日志设置 ==========
-async function loadLoggingConfig() {
-  try {
-    const data = await systemApi.getConfig()
-    const lc = data?.config?.logging
-    if (lc) {
-      if (lc.level) loggingConfig.level = lc.level
-      if (lc.file) Object.assign(loggingConfig.file, lc.file)
-    }
-    markBaseline('logging', loggingConfig)
-  } catch (e) { console.warn('[Config] 日志配置加载失败:', errorMessage(e)) }
 }
 
 function exportConfig() {
@@ -1006,8 +1014,7 @@ function importConfig() {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4);
-  background: var(--bg-page);
+  padding: 0;
   color: var(--text-primary);
 }
 
@@ -1089,6 +1096,11 @@ function importConfig() {
   font-size: var(--font-xs);
   color: var(--text-muted);
   line-height: var(--leading-base);
+}
+
+.field-hint--locked {
+  color: var(--color-warning);
+  font-weight: var(--weight-medium);
 }
 
 .form-section-title {

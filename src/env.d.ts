@@ -63,6 +63,10 @@ declare const __APP_VERSION__: string
 //    `{healthy}`，实际载荷还有 `port` / `timeout` / `portConflict` / `missing`）。
 //
 //    正确写法就是在全局脚本里**直接**声明 `interface Window`（它会自动与全局合并）。
+type ScadaEdition = 'simulator' | 'real' | 'standard'
+
 interface Window {
   electronAPI?: ElectronAPI
+  __SCADA_EDITION__?: ScadaEdition
+  __BACKEND_PORT__?: number | string
 }

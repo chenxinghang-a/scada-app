@@ -1,14 +1,45 @@
 ﻿<template>
   <div class="devices-page">
+    <!-- 模拟版设备隔离提示 -->
+    <el-alert
+      v-if="appStore.isSimulatorEdition"
+      type="warning"
+      show-icon
+      :closable="false"
+      title="模拟版运行中：仅使用内置仿真设备，不允许添加或连接真实硬件设备。如需接入现场设备请使用真实版（SmartSCADA-Real）。"
+      class="edition-alert"
+    />
+
     <!-- 操作栏 -->
     <section class="panel">
       <div class="panel__body toolbar">
         <div class="toolbar__actions">
-          <el-button type="primary" @click="showAddDialog"><el-icon><Plus /></el-icon>自定义添加</el-button>
-          <el-button @click="showPresets = !showPresets"><el-icon><Grid /></el-icon>预设设备</el-button>
-          <el-button @click="refreshDevices"><el-icon><Refresh /></el-icon>刷新</el-button>
+          <el-tooltip
+            :disabled="!appStore.isSimulatorEdition"
+            content="模拟版仅使用内置仿真设备，禁止添加真实硬件设备"
+            placement="bottom"
+          >
+            <span class="toolbar__btn-wrap">
+              <el-button type="primary" :disabled="appStore.isSimulatorEdition" @click="showAddDialog">
+                <el-icon><Plus /></el-icon>自定义添加
+              </el-button>
+            </span>
+          </el-tooltip>
+          <el-tooltip
+            :disabled="!appStore.isSimulatorEdition"
+            content="模拟版仅使用内置仿真设备，禁止通过预设接入真实 PLC"
+            placement="bottom"
+          >
+            <span class="toolbar__btn-wrap">
+              <el-button :disabled="appStore.isSimulatorEdition" @click="togglePresets">
+                <el-icon><Grid /></el-icon>预设设备
+              </el-button>
+            </span>
+          </el-tooltip>
+          <el-button :loading="loading" @click="refreshDevices"><el-icon><Refresh /></el-icon>刷新</el-button>
         </div>
         <div class="toolbar__meta">
+          <span v-if="appStore.isSimulatorEdition" class="tag tag--warning">仅内置仿真设备</span>
           <span class="tag tag--offline">共 {{ devices.length }} 台</span>
           <span class="tag tag--success">在线 {{ onlineCount }}</span>
           <span v-if="offlineCount > 0" class="tag tag--warning">离线 {{ offlineCount }}</span>
@@ -18,7 +49,7 @@
 
     <!-- 预设设备面板 -->
     <el-collapse-transition>
-      <section v-show="showPresets" class="panel">
+      <section v-show="showPresets && !appStore.isSimulatorEdition" class="panel">
         <div class="panel__header">
           <span>预设设备</span>
           <el-button type="success" size="small" :disabled="presetBusy" @click="addAllPresets">一键添加全部</el-button>
@@ -97,9 +128,11 @@
             </template>
           </el-table-column>
           <template v-slot:empty>
-            <el-empty description="还没有设备，可自定义添加或从预设中添加" :image-size="90">
-              <el-button type="primary" @click="showAddDialog">自定义添加</el-button>
-              <el-button @click="showPresets = true">从预设添加</el-button>
+            <el-empty :description="appStore.isSimulatorEdition ? '暂无内置仿真设备' : '还没有设备，可自定义添加或从预设中添加'" :image-size="90">
+              <template v-if="!appStore.isSimulatorEdition">
+                <el-button type="primary" @click="showAddDialog">自定义添加</el-button>
+                <el-button @click="showPresets = true">从预设添加</el-button>
+              </template>
             </el-empty>
           </template>
         </el-table>
@@ -107,7 +140,15 @@
     </section>
 
     <!-- 添加/编辑对话框 -->
-    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑设备' : '添加设备'" width="700px" top="5vh" class="device-dialog">
+    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑设备' : '添加设备'" width="min(720px, 92vw)" top="5vh" class="device-dialog">
+      <el-alert
+        v-if="lockHardwareEdit"
+        type="warning"
+        show-icon
+        :closable="false"
+        title="模拟版中设备的通信协议、主机地址、端口与串口参数已锁定，不允许改为真实硬件连接。"
+        style="margin-bottom: 14px"
+      />
       <el-form :model="form" :rules="deviceRules" ref="deviceFormRef" label-width="110px" class="device-form">
         <el-row :gutter="16">
           <el-col :span="12">
@@ -124,7 +165,7 @@
         <el-row :gutter="16">
           <el-col :span="8">
             <el-form-item label="协议">
-              <el-select v-model="form.protocol" @change="onProtocolChange" style="width:100%">
+              <el-select v-model="form.protocol" :disabled="lockHardwareEdit" @change="onProtocolChange" style="width:100%">
                 <el-option label="Modbus TCP" value="modbus_tcp" />
                 <el-option label="Modbus RTU" value="modbus_rtu" />
                 <el-option label="三菱MC协议" value="mc" />
@@ -158,17 +199,17 @@
           <el-row :gutter="16">
             <el-col :span="form.protocol === 'modbus_rtu' ? 6 : 8">
               <el-form-item :label="form.protocol === 'modbus_rtu' ? '串口' : 'IP地址'" prop="host">
-                <el-input v-model="form.host" :placeholder="form.protocol === 'modbus_rtu' ? 'COM1' : '192.168.1.100'" />
+                <el-input v-model="form.host" :disabled="lockHardwareEdit" :placeholder="form.protocol === 'modbus_rtu' ? 'COM1' : '192.168.1.100'" />
               </el-form-item>
             </el-col>
             <el-col :span="form.protocol === 'modbus_rtu' ? 6 : 8">
               <el-form-item label="端口" prop="port">
-                <el-input-number v-model="form.port" :min="1" :max="65535" style="width:100%" />
+                <el-input-number v-model="form.port" :disabled="lockHardwareEdit" :min="1" :max="65535" style="width:100%" />
               </el-form-item>
             </el-col>
             <el-col v-if="form.protocol === 'modbus_rtu'" :span="6">
               <el-form-item label="波特率">
-                <el-select v-model="form.baudrate" style="width:100%">
+                <el-select v-model="form.baudrate" :disabled="lockHardwareEdit" style="width:100%">
                   <el-option :value="9600" label="9600" />
                   <el-option :value="19200" label="19200" />
                   <el-option :value="38400" label="38400" />
@@ -178,7 +219,7 @@
             </el-col>
             <el-col :span="form.protocol === 'modbus_rtu' ? 6 : 8">
               <el-form-item label="从站ID">
-                <el-input-number v-model="form.slave_id" :min="1" :max="247" style="width:100%" />
+                <el-input-number v-model="form.slave_id" :disabled="lockHardwareEdit" :min="1" :max="247" style="width:100%" />
               </el-form-item>
             </el-col>
           </el-row>
@@ -208,12 +249,12 @@
           <el-row :gutter="16">
             <el-col :span="14">
               <el-form-item label="端点URL" prop="endpoint">
-                <el-input v-model="form.endpoint" placeholder="opc.tcp://192.168.1.100:4840" />
+                <el-input v-model="form.endpoint" :disabled="lockHardwareEdit" placeholder="opc.tcp://192.168.1.100:4840" />
               </el-form-item>
             </el-col>
             <el-col :span="10">
               <el-form-item label="安全模式">
-                <el-select v-model="form.security_mode" style="width:100%">
+                <el-select v-model="form.security_mode" :disabled="lockHardwareEdit" style="width:100%">
                   <el-option label="None" value="None" />
                   <el-option label="Sign" value="Sign" />
                   <el-option label="SignAndEncrypt" value="SignAndEncrypt" />
@@ -223,10 +264,10 @@
           </el-row>
           <el-row :gutter="16">
             <el-col :span="12">
-              <el-form-item label="用户名"><el-input v-model="form.username" placeholder="可选" /></el-form-item>
+              <el-form-item label="用户名"><el-input v-model="form.username" :disabled="lockHardwareEdit" placeholder="可选" /></el-form-item>
             </el-col>
             <el-col :span="12">
-              <el-form-item label="密码"><el-input v-model="form.password" type="password" show-password placeholder="可选" /></el-form-item>
+              <el-form-item label="密码"><el-input v-model="form.password" :disabled="lockHardwareEdit" type="password" show-password placeholder="可选" /></el-form-item>
             </el-col>
           </el-row>
           <div class="form-section-title">节点配置 (nodes)</div>
@@ -245,19 +286,19 @@
           <el-row :gutter="16">
             <el-col :span="form.protocol === 'mc' ? 8 : 12">
               <el-form-item label="IP地址" prop="host">
-                <el-input v-model="form.host" :placeholder="form.protocol === 'mc' ? '192.168.1.100' : '192.168.1.200'" />
+                <el-input v-model="form.host" :disabled="lockHardwareEdit" :placeholder="form.protocol === 'mc' ? '192.168.1.100' : '192.168.1.200'" />
               </el-form-item>
             </el-col>
             <el-col :span="form.protocol === 'mc' ? 6 : 12">
               <el-form-item label="端口" prop="port">
-                <el-input-number v-model="form.port" :min="1" :max="65535" style="width:100%" />
+                <el-input-number v-model="form.port" :disabled="lockHardwareEdit" :min="1" :max="65535" style="width:100%" />
               </el-form-item>
             </el-col>
             <el-col v-if="form.protocol === 'mc'" :span="5">
-              <el-form-item label="网络号"><el-input-number v-model="form.network" :min="0" :max="255" style="width:100%" /></el-form-item>
+              <el-form-item label="网络号"><el-input-number v-model="form.network" :disabled="lockHardwareEdit" :min="0" :max="255" style="width:100%" /></el-form-item>
             </el-col>
             <el-col v-if="form.protocol === 'mc'" :span="5">
-              <el-form-item label="PC号"><el-input-number v-model="form.pc" :min="0" :max="255" style="width:100%" /></el-form-item>
+              <el-form-item label="PC号"><el-input-number v-model="form.pc" :disabled="lockHardwareEdit" :min="0" :max="255" style="width:100%" /></el-form-item>
             </el-col>
           </el-row>
           <div class="form-section-title">寄存器配置</div>
@@ -286,21 +327,21 @@
           <el-row :gutter="16">
             <el-col :span="12">
               <el-form-item label="Broker地址" prop="host">
-                <el-input v-model="form.host" placeholder="192.168.1.100" />
+                <el-input v-model="form.host" :disabled="lockHardwareEdit" placeholder="192.168.1.100" />
               </el-form-item>
             </el-col>
             <el-col :span="12">
               <el-form-item label="端口" prop="port">
-                <el-input-number v-model="form.port" :min="1" :max="65535" style="width:100%" />
+                <el-input-number v-model="form.port" :disabled="lockHardwareEdit" :min="1" :max="65535" style="width:100%" />
               </el-form-item>
             </el-col>
           </el-row>
           <el-row :gutter="16">
             <el-col :span="12">
-              <el-form-item label="用户名"><el-input v-model="form.username" placeholder="可选" /></el-form-item>
+              <el-form-item label="用户名"><el-input v-model="form.username" :disabled="lockHardwareEdit" placeholder="可选" /></el-form-item>
             </el-col>
             <el-col :span="12">
-              <el-form-item label="密码"><el-input v-model="form.password" type="password" show-password placeholder="可选" /></el-form-item>
+              <el-form-item label="密码"><el-input v-model="form.password" :disabled="lockHardwareEdit" type="password" show-password placeholder="可选" /></el-form-item>
             </el-col>
           </el-row>
           <div class="form-section-title">订阅主题 (topics)</div>
@@ -320,7 +361,7 @@
           <el-row :gutter="16">
             <el-col :span="14">
               <el-form-item label="基础URL" prop="base_url">
-                <el-input v-model="form.base_url" placeholder="http://192.168.1.100:8080" />
+                <el-input v-model="form.base_url" :disabled="lockHardwareEdit" placeholder="http://192.168.1.100:8080" />
               </el-form-item>
             </el-col>
             <el-col :span="10">
@@ -332,7 +373,7 @@
           <el-row :gutter="16">
             <el-col :span="10">
               <el-form-item label="认证方式">
-                <el-select v-model="form.auth_type" style="width:100%">
+                <el-select v-model="form.auth_type" :disabled="lockHardwareEdit" style="width:100%">
                   <el-option label="无认证" value="none" />
                   <el-option label="Bearer Token" value="bearer" />
                   <el-option label="API Key" value="api_key" />
@@ -341,13 +382,13 @@
               </el-form-item>
             </el-col>
             <el-col v-if="form.auth_type === 'bearer' || form.auth_type === 'api_key'" :span="14">
-              <el-form-item label="密钥/Token"><el-input v-model="form.auth_token" type="password" show-password /></el-form-item>
+              <el-form-item label="密钥/Token"><el-input v-model="form.auth_token" :disabled="lockHardwareEdit" type="password" show-password /></el-form-item>
             </el-col>
             <el-col v-if="form.auth_type === 'basic'" :span="7">
-              <el-form-item label="用户名"><el-input v-model="form.auth_username" /></el-form-item>
+              <el-form-item label="用户名"><el-input v-model="form.auth_username" :disabled="lockHardwareEdit" /></el-form-item>
             </el-col>
             <el-col v-if="form.auth_type === 'basic'" :span="7">
-              <el-form-item label="密码"><el-input v-model="form.auth_password" type="password" show-password /></el-form-item>
+              <el-form-item label="密码"><el-input v-model="form.auth_password" :disabled="lockHardwareEdit" type="password" show-password /></el-form-item>
             </el-col>
           </el-row>
           <div class="form-section-title">接口端点 (endpoints)</div>
@@ -367,7 +408,7 @@
           <el-row :gutter="16">
             <el-col :span="12">
               <el-form-item label="传输模式">
-                <el-select v-model="form.adapter.transport" style="width:100%">
+                <el-select v-model="form.adapter.transport" :disabled="lockHardwareEdit" style="width:100%">
                   <el-option label="HTTP / JSON (http)" value="http" />
                   <el-option label="工厂插件 (plugin)" value="plugin" />
                 </el-select>
@@ -381,7 +422,7 @@
           </el-row>
           <template v-if="form.adapter.transport === 'plugin'">
             <el-form-item label="插件名">
-              <el-input v-model="form.adapter.plugin" placeholder="扩展目录中的插件名（不含.py）" />
+              <el-input v-model="form.adapter.plugin" :disabled="lockHardwareEdit" placeholder="扩展目录中的插件名（不含.py）" />
             </el-form-item>
             <el-form-item label="插件参数(JSON)">
               <el-input v-model="customJsonDraft.settings" type="textarea" :rows="3" placeholder="{}" />
@@ -391,12 +432,12 @@
             <el-row :gutter="16">
               <el-col :span="14">
                 <el-form-item label="基础URL">
-                  <el-input v-model="form.adapter.base_url" placeholder="https://mes.example.com/api/v1" />
+                  <el-input v-model="form.adapter.base_url" :disabled="lockHardwareEdit" placeholder="https://mes.example.com/api/v1" />
                 </el-form-item>
               </el-col>
               <el-col :span="10">
                 <el-form-item label="请求路径">
-                  <el-input v-model="form.adapter.request.path" placeholder="/points" />
+                  <el-input v-model="form.adapter.request.path" :disabled="lockHardwareEdit" placeholder="/points" />
                 </el-form-item>
               </el-col>
             </el-row>
@@ -433,9 +474,12 @@ import { ElMessage } from 'element-plus'
 import { Delete } from '@element-plus/icons-vue'
 import { useRouter } from 'vue-router'
 import { devicesApi, type Device } from '@/api'
+import { useAppStore } from '@/stores/app'
 import { showActionError } from '@/utils/error'
 
 const router = useRouter()
+const appStore = useAppStore()
+const lockHardwareEdit = computed(() => appStore.isSimulatorEdition)
 
 const devices = ref<Device[]>([])
 const loading = ref(false)
@@ -532,7 +576,21 @@ const filteredPresets = computed(() => presets.value.filter(p => p.category === 
 const onlineCount = computed(() => devices.value.filter(d => (d as any).connected).length)
 const offlineCount = computed(() => devices.value.length - onlineCount.value)
 
-onMounted(() => { refreshDevices(); loadPresets() })
+onMounted(() => {
+  refreshDevices()
+  if (!appStore.isSimulatorEdition) loadPresets()
+})
+
+function togglePresets() {
+  if (appStore.isSimulatorEdition) {
+    ElMessage.warning('模拟版仅使用内置仿真设备，不支持添加真实预设设备')
+    return
+  }
+  showPresets.value = !showPresets.value
+  if (showPresets.value && presets.value.length === 0) {
+    loadPresets()
+  }
+}
 
 async function refreshDevices() {
   loading.value = true
@@ -544,6 +602,10 @@ async function refreshDevices() {
 }
 
 function showAddDialog() {
+  if (appStore.isSimulatorEdition) {
+    ElMessage.warning('模拟版仅使用内置仿真设备，不允许添加真实硬件设备')
+    return
+  }
   isEdit.value = false
   Object.assign(form, {
     device_id: '', name: '', protocol: 'modbus_tcp', device_category: 'instrument',
@@ -709,6 +771,10 @@ function buildDevicePayload(isUpdate: boolean): Record<string, any> {
 
 async function saveDevice() {
   if (saving.value) return
+  if (!isEdit.value && appStore.isSimulatorEdition) {
+    ElMessage.warning('模拟版仅使用内置仿真设备，不允许添加真实硬件设备')
+    return
+  }
   if (deviceFormRef.value) {
     try { await deviceFormRef.value.validate() } catch { return }
   }
@@ -750,6 +816,10 @@ function viewData(device: Device) {
 }
 
 async function addPreset(preset: any) {
+  if (appStore.isSimulatorEdition) {
+    ElMessage.warning('模拟版不允许添加真实硬件预设设备')
+    return
+  }
   if (presetBusy.value) return
   presetBusy.value = true
   try {
@@ -769,6 +839,10 @@ async function addPreset(preset: any) {
 }
 
 async function addAllPresets() {
+  if (appStore.isSimulatorEdition) {
+    ElMessage.warning('模拟版不允许添加真实硬件预设设备')
+    return
+  }
   if (presetBusy.value) return
   presetBusy.value = true
   try {
@@ -791,15 +865,14 @@ function formatAddress(row: any): string {
 }
 
 function countDataPoints(row: any): number {
-  return Number(
-    row?.register_count ??
-    row?.registers?.length ??
-    row?.nodes?.length ??
-    row?.topics?.length ??
-    row?.endpoints?.length ??
-    row?.adapter?.points?.length ??
-    0
-  )
+  const fromArrays =
+    (Array.isArray(row?.registers) ? row.registers.length : 0) +
+    (Array.isArray(row?.nodes) ? row.nodes.length : 0) +
+    (Array.isArray(row?.topics) ? row.topics.length : 0) +
+    (Array.isArray(row?.endpoints) ? row.endpoints.length : 0) +
+    (Array.isArray(row?.adapter?.points) ? row.adapter.points.length : 0)
+  if (fromArrays > 0) return fromArrays
+  return Number(row?.register_count ?? 0)
 }
 
 // 协议展示名（仅呈现层映射，不改动协议字段值）
@@ -817,9 +890,16 @@ function protocolLabel(p: string) {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4);
-  background: var(--bg-page);
+  padding: 0;
   color: var(--text-primary);
+}
+
+.edition-alert {
+  border-radius: var(--radius-md);
+}
+
+.toolbar__btn-wrap {
+  display: inline-flex;
 }
 
 .panel__meta {

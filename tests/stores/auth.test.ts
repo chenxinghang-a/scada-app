@@ -204,6 +204,45 @@ describe('verify 三态', () => {
     expect(await store.verify()).toBe(false)
   })
 
+  it('200 且 user.must_change_password=true → 同步落盘标志且不登出', async () => {
+    localStorage.setItem('auth_token', 'access-1')
+    const store = await makeStore()
+    H.verify.mockResolvedValue({
+      valid: true,
+      user: { username: 'admin', role: 'admin', must_change_password: true },
+    })
+
+    expect(await store.verify()).toBe(true)
+    expect(localStorage.getItem('scada_must_change_password')).toBe('true')
+    expect(H.logout).not.toHaveBeenCalled()
+  })
+
+  it('200 且 user.must_change_password=false → 清除残留改密标志', async () => {
+    localStorage.setItem('auth_token', 'access-1')
+    localStorage.setItem('scada_must_change_password', 'true')
+    const store = await makeStore()
+    H.verify.mockResolvedValue({
+      valid: true,
+      user: { username: 'admin', role: 'admin', must_change_password: false },
+    })
+
+    expect(await store.verify()).toBe(true)
+    expect(localStorage.getItem('scada_must_change_password')).toBeNull()
+  })
+
+  it('403 + code=MUST_CHANGE_PASSWORD → 保留会话并同步改密标志（不误登出）', async () => {
+    localStorage.setItem('auth_token', 'access-1')
+    const store = await makeStore()
+    H.verify.mockRejectedValue({
+      response: { status: 403, data: { code: 'MUST_CHANGE_PASSWORD', error: '首次登录必须先修改密码' } },
+    })
+
+    expect(await store.verify()).toBe('must_change_password')
+    expect(localStorage.getItem('scada_must_change_password')).toBe('true')
+    expect(store.token).toBe('access-1')
+    expect(H.logout).not.toHaveBeenCalled()
+  })
+
   it('网络错误 → 返回 "error" 且保留 token（离线不能被登出）', async () => {
     // 回归点：把网络错误当失效会让后端一重启、网络一抖，所有人的会话被清空
     localStorage.setItem('auth_token', 'access-1')

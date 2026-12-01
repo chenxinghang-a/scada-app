@@ -23,6 +23,7 @@ import type { MockAdapter, RecordedCall } from '../helpers/mockAdapter'
 // ---- 被 mock 的外部依赖（用 hoisted 保证 mock 工厂能安全引用） ----
 const H = vi.hoisted(() => ({
   elError: vi.fn(),
+  elWarning: vi.fn(),
   pushes: [] as any[],
   route: { value: { path: '/dashboard', fullPath: '/dashboard' } },
   store: { token: null as string | null, refreshToken: null as string | null, user: null as any },
@@ -32,7 +33,7 @@ vi.mock('element-plus', () => ({
   ElMessage: {
     error: H.elError,
     success: vi.fn(),
-    warning: vi.fn(),
+    warning: H.elWarning,
     info: vi.fn(),
   },
 }))
@@ -75,6 +76,7 @@ beforeEach(async () => {
   localStorage.clear()
   H.pushes.length = 0
   H.elError.mockClear()
+  H.elWarning.mockClear()
   H.store.token = null
   H.store.refreshToken = null
   H.store.user = null
@@ -364,6 +366,21 @@ describe('错误文案提取', () => {
     expect(res).toEqual(body) // 响应体原样送达（调用方据此走改密流程）
     expect(H.elError).not.toHaveBeenCalledWith('权限不足') // 不误报权限问题
     expect(H.pushes).toEqual([]) // 不触发登录跳转
+  })
+
+  it('已认证请求遇到 403 + code=MUST_CHANGE_PASSWORD → 落盘标志、警告提示并跳转改密页', async () => {
+    seedSession('tok-real-1')
+    mock.setHandler(() => ({
+      status: 403,
+      data: { error: '首次登录必须先修改密码', code: 'MUST_CHANGE_PASSWORD' },
+    }))
+
+    await expect(api.get('/devices')).rejects.toBeTruthy()
+
+    expect(localStorage.getItem('scada_must_change_password')).toBe('true')
+    expect(H.elWarning).toHaveBeenCalledWith('请先完成初始密码修改')
+    expect(H.pushes).toEqual(['/force-change-password'])
+    expect(H.elError).not.toHaveBeenCalled()
   })
 })
 

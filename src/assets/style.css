@@ -46,7 +46,7 @@ html, body, #app {
 .el-card__header {
   padding: 12px 20px;
   font-weight: 600;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid var(--border-base);
 }
 
 .el-table {
@@ -55,9 +55,9 @@ html, body, #app {
 }
 
 .el-table th.el-table__cell {
-  background-color: #fafafa !important;
+  background-color: var(--bg-sunken);
   font-weight: 600;
-  color: #303133;
+  color: var(--text-secondary);
 }
 
 .el-button--primary {

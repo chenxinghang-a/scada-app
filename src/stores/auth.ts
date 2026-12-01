@@ -35,7 +35,10 @@ export const useAuthStore = defineStore('auth', () => {
       localStorage.setItem('scada_user', JSON.stringify(data.user))
       // 首次登录/密码被重置：后端用 status='must_change_password' 表达（无 must_change_password 字段），
       // 这里归一化成布尔字段并写盘，供路由守卫的强制改密闸门使用
-      const mustChange = data.must_change_password === true || data.status === 'must_change_password'
+      const mustChange =
+        data.must_change_password === true ||
+        data.status === 'must_change_password' ||
+        data.user?.must_change_password === true
       data.must_change_password = mustChange
       if (mustChange) localStorage.setItem('scada_must_change_password', 'true')
       else localStorage.removeItem('scada_must_change_password')
@@ -55,6 +58,12 @@ export const useAuthStore = defineStore('auth', () => {
         user.value = data.user
         // 同步到 localStorage：路由守卫按 localStorage 的 scada_user 判角色，不同步会导致权限判断用旧角色
         localStorage.setItem('scada_user', JSON.stringify(data.user))
+        // 同步强制改密标记：处于必须改密状态时保留标志位，交给路由/布局留在 /force-change-password，不误登出
+        if (data.user?.must_change_password === true) {
+          localStorage.setItem('scada_must_change_password', 'true')
+        } else if (data.user?.must_change_password === false) {
+          localStorage.removeItem('scada_must_change_password')
+        }
         return true
       }
       // token 确实无效（服务端明确返回 invalid）
@@ -62,6 +71,11 @@ export const useAuthStore = defineStore('auth', () => {
       return false
     } catch (err: any) {
       const status = err?.response?.status
+      const code = err?.response?.data?.code
+      if (status === 403 && code === 'MUST_CHANGE_PASSWORD') {
+        localStorage.setItem('scada_must_change_password', 'true')
+        return 'must_change_password' as any
+      }
       if (status === 401 || status === 403) {
         await logout()
         return false

@@ -195,35 +195,6 @@
         </div>
       </section>
 
-      <!-- 配方运行 -->
-      <section class="panel">
-        <div class="panel__header">
-          <span>配方运行</span>
-          <span class="panel__meta">{{ recipe.running ? '运行中' : '未运行' }}</span>
-        </div>
-        <div class="panel__body recipe-body">
-          <div class="recipe-row">
-            <el-select v-model="recipe.deviceId" placeholder="目标设备" size="default" style="width:240px">
-              <el-option v-for="d in devices" :key="d.device_id" :label="d.name || d.device_id" :value="d.device_id" />
-            </el-select>
-            <el-select v-model="recipe.key" placeholder="选择配方" size="default" style="width:180px">
-              <el-option v-for="r in recipe.list" :key="r.key" :label="r.name" :value="r.key" />
-            </el-select>
-            <el-button type="primary" :loading="recipe.busy" :disabled="!canControl || !recipe.key || !recipe.deviceId" @click="startRecipe">启动</el-button>
-            <el-button :loading="recipe.busy" :disabled="!canControl || !recipe.running" @click="stopRecipe">停止</el-button>
-          </div>
-          <div v-if="recipe.status" class="recipe-status">
-            <span class="recipe-chip">配方 {{ recipe.status.recipe || recipe.key }}</span>
-            <span v-if="recipe.status.phase" class="recipe-chip">阶段 {{ recipe.status.phase }}</span>
-            <span v-if="recipe.status.phase_index != null && recipe.status.total_phases" class="recipe-chip">
-              {{ recipe.status.phase_index + 1 }} / {{ recipe.status.total_phases }}
-            </span>
-            <span v-if="recipe.status.elapsed != null" class="recipe-chip">已运行 {{ Math.round(recipe.status.elapsed) }}s</span>
-          </div>
-          <div v-else class="recipe-empty">配方由后端多阶段模拟器驱动：选设备与配方后启动，运行中可随时停止。</div>
-        </div>
-      </section>
-
       <!-- 线圈控制 -->
       <section class="panel">
         <div class="panel__header">
@@ -279,6 +250,35 @@
               <el-button type="primary" :loading="controlLoading" @click="writeCoil" :disabled="!canControl">写入线圈</el-button>
             </el-form-item>
           </el-form>
+        </div>
+      </section>
+
+      <!-- 配方运行 -->
+      <section class="panel recipe-panel">
+        <div class="panel__header">
+          <span>配方运行</span>
+          <span class="panel__meta">{{ recipe.running ? '运行中' : '未运行' }}</span>
+        </div>
+        <div class="panel__body recipe-body">
+          <div class="recipe-row">
+            <el-select v-model="recipe.deviceId" placeholder="目标设备" size="default" class="recipe-select">
+              <el-option v-for="d in devices" :key="d.device_id" :label="d.name || d.device_id" :value="d.device_id" />
+            </el-select>
+            <el-select v-model="recipe.key" placeholder="选择配方" size="default" class="recipe-select recipe-select--narrow">
+              <el-option v-for="r in recipe.list" :key="r.key" :label="r.name" :value="r.key" />
+            </el-select>
+            <el-button type="primary" :loading="recipe.busy" :disabled="!canControl || !recipe.key || !recipe.deviceId" @click="startRecipe">启动</el-button>
+            <el-button :loading="recipe.busy" :disabled="!canControl || !recipe.running" @click="stopRecipe">停止</el-button>
+          </div>
+          <div v-if="recipe.status" class="recipe-status">
+            <span class="recipe-chip">配方 {{ recipe.status.recipe || recipe.key }}</span>
+            <span v-if="recipe.status.phase" class="recipe-chip">阶段 {{ recipe.status.phase }}</span>
+            <span v-if="recipe.status.phase_index != null && recipe.status.total_phases" class="recipe-chip">
+              {{ recipe.status.phase_index + 1 }} / {{ recipe.status.total_phases }}
+            </span>
+            <span v-if="recipe.status.elapsed != null" class="recipe-chip">已运行 {{ Math.round(recipe.status.elapsed) }}s</span>
+          </div>
+          <div v-else class="recipe-empty">配方由后端多阶段模拟器驱动：选设备与配方后启动，运行中可随时停止。</div>
         </div>
       </section>
     </div>
@@ -468,9 +468,11 @@ const isOperator = computed(() => authStore.user?.role === 'operator')
 const canEStop = computed(() => canControl.value || isOperator.value)
 
 let statusTimer: ReturnType<typeof setInterval>
+let isUnmounted = false
 
 onMounted(async () => {
   await loadDevices()
+  if (isUnmounted) return
   // 默认选中第一台「能写寄存器」的设备：优先 Modbus（有 registers），
   // 否则会选到 MQTT 设备 —— 那种设备的参数是 topics，写入区寄存器下拉是空的，
   // 看起来像写入功能坏了（2026-10-23 实测截图）。
@@ -485,6 +487,7 @@ onMounted(async () => {
     if (autoId) {
       regForm.device_id = autoId
       await onDeviceChange(autoId)
+      if (isUnmounted) return
       // 首次进入再自动选中第一个寄存器：否则「当前值/目标值」两栏都是 —，
       // 得先手动选一次寄存器才看得见东西（2026-10-23 实测截图）。
       if (!regForm.register_name && currentRegisters.value.length) {
@@ -497,6 +500,7 @@ onMounted(async () => {
   statusTimer = setInterval(loadSafetyStatus, 10000)
 
   await loadRecipes()
+  if (isUnmounted) return
   // 配方默认跟「当前控制的设备」对齐，省掉再选一次
   recipe.deviceId = regForm.device_id
   refreshRecipeStatus()
@@ -504,6 +508,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  isUnmounted = true
   clearInterval(statusTimer)
   if (recipeTimer) clearInterval(recipeTimer)
 })
@@ -749,8 +754,7 @@ async function batchControl(action: string) {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4);
-  background: var(--bg-page);
+  padding: 0;
   color: var(--text-primary);
 }
 
@@ -1156,12 +1160,15 @@ async function batchControl(action: string) {
 }
 
 /* 配方运行面板（补后端已有、前端零入口的配方功能） */
+.recipe-panel { grid-column: 1 / -1; }
 .recipe-body { display: flex; flex-direction: column; gap: 10px; }
 .recipe-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.recipe-select { flex: 1 1 200px; min-width: 160px; max-width: 300px; }
+.recipe-select--narrow { flex: 1 1 160px; max-width: 240px; }
 .recipe-status { display: flex; gap: 8px; flex-wrap: wrap; }
 .recipe-chip {
   padding: 2px 10px; border-radius: 10px; font-size: 12px;
-  background: var(--bg-subtle, rgba(0,0,0,.04)); color: var(--text-secondary);
+  background: var(--bg-sunken); border: 1px solid var(--border-base); color: var(--text-secondary);
 }
-.recipe-empty { font-size: 12px; color: var(--text-tertiary, #909399); }
+.recipe-empty { font-size: 12px; color: var(--text-muted); }
 </style>

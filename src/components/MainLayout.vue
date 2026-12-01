@@ -3,8 +3,11 @@
     <!-- 侧边栏 -->
     <el-aside :width="appStore.sidebarCollapsed ? '64px' : '220px'" class="layout-aside">
       <div class="logo" :class="{ collapsed: appStore.sidebarCollapsed }">
-        <el-icon :size="28"><Monitor /></el-icon>
-        <span v-show="!appStore.sidebarCollapsed" class="logo-text">SmartSCADA</span>
+        <el-icon :size="26"><Monitor /></el-icon>
+        <span v-show="!appStore.sidebarCollapsed" class="logo-text">
+          <span>SmartSCADA</span>
+          <span v-if="editionShortLabel" class="logo-edition" :class="editionLogoClass">{{ editionShortLabel }}</span>
+        </span>
       </div>
 
       <el-menu
@@ -78,25 +81,24 @@
           </el-icon>
 
           <!-- 面包屑导航 -->
-          <el-breadcrumb separator="/" class="ml-12 breadcrumb-nav">
+          <el-breadcrumb separator="/" class="breadcrumb-nav">
             <el-breadcrumb-item :to="{ path: '/dashboard' }">首页</el-breadcrumb-item>
             <el-breadcrumb-item>{{ currentTitle }}</el-breadcrumb-item>
           </el-breadcrumb>
 
-          <!-- 模拟模式标签 -->
-          <el-tag v-if="appStore.simulationMode" type="warning" size="small" effect="dark" class="ml-12">
-            模拟模式
-          </el-tag>
-          <el-tag v-else type="success" size="small" effect="dark" class="ml-12">
-            实时模式
+          <!-- 版本与运行模式标签 -->
+          <el-tag :type="editionTagType" size="small" effect="dark" class="edition-mode-tag">
+            {{ editionModeLabel }}
           </el-tag>
         </div>
 
         <div class="header-right">
           <!-- 系统状态 -->
-          <el-badge :value="appStore.activeAlarmCount" :hidden="appStore.activeAlarmCount === 0" :max="99">
-            <el-icon :size="18" class="header-icon"><Bell /></el-icon>
-          </el-badge>
+          <el-tooltip :content="appStore.activeAlarmCount > 0 ? `查看 ${appStore.activeAlarmCount} 条活动报警` : '报警管理'" placement="bottom">
+            <el-badge :value="appStore.activeAlarmCount" :hidden="appStore.activeAlarmCount === 0" :max="99" class="alarm-badge-trigger" @click="router.push('/alarms')">
+              <el-icon :size="18" class="header-icon"><Bell /></el-icon>
+            </el-badge>
+          </el-tooltip>
 
           <el-tooltip :content="appStore.backendOnline ? '后端在线' : (appStore.connectionRetries <= 2 ? '正在连接...' : '后端离线')" placement="bottom">
             <el-icon :size="18" class="header-icon system-status-dot" :class="{ online: appStore.backendOnline, connecting: !appStore.backendOnline && appStore.connectionRetries <= 2 }">
@@ -108,7 +110,7 @@
           <el-dropdown trigger="click" @command="handleUserCommand">
             <span class="user-dropdown">
               <el-icon><UserFilled /></el-icon>
-              <span>{{ authStore.displayName }}</span>
+              <span class="user-dropdown__name">{{ authStore.displayName }}</span>
               <el-icon class="el-icon--right"><ArrowDown /></el-icon>
             </span>
             <template #dropdown>
@@ -146,7 +148,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watchEffect } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessageBox, ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
@@ -184,6 +186,36 @@ const currentTitle = computed(() => {
     '/users': '用户管理',
   }
   return titles[route.path] || ''
+})
+
+const editionShortLabel = computed(() => {
+  if (appStore.isSimulatorEdition) return '模拟版'
+  if (appStore.isRealEdition) return '真实版'
+  return ''
+})
+
+const editionLogoClass = computed(() => {
+  if (appStore.isSimulatorEdition) return 'logo-edition--sim'
+  if (appStore.isRealEdition) return 'logo-edition--real'
+  return ''
+})
+
+const editionModeLabel = computed(() => {
+  if (appStore.isSimulatorEdition) return '模拟版 · 仿真运行'
+  if (appStore.isRealEdition) {
+    return appStore.simulationMode ? '真实版 · 模拟调试' : '真实版 · 现场采集'
+  }
+  return appStore.simulationMode ? '模拟模式' : '实时模式'
+})
+
+const editionTagType = computed<'warning' | 'success'>(() => {
+  if (appStore.isSimulatorEdition || appStore.simulationMode) return 'warning'
+  return 'success'
+})
+
+watchEffect(() => {
+  const brand = editionShortLabel.value ? `SmartSCADA ${editionShortLabel.value}` : 'SmartSCADA'
+  document.title = currentTitle.value ? `${brand} - ${currentTitle.value}` : brand
 })
 
 let statusTimer: ReturnType<typeof setInterval>
@@ -232,11 +264,15 @@ function handleActivity() {
 
 onMounted(async () => {
   // 验证登录状态
-  // verify 返回: true=有效, false=token无效(已logout), 'error'=网络问题(保留token)
+  // verify 返回: true=有效, false=token无效(已logout), 'error'=网络问题(保留token), 'must_change_password'=需强改密
   const verifyResult = await authStore.verify()
   if (verifyResult === false) {
     // token 确认无效，跳登录页
     router.push('/login')
+    return
+  }
+  if ((verifyResult as any) === 'must_change_password' || localStorage.getItem('scada_must_change_password') === 'true') {
+    router.push('/force-change-password')
     return
   }
   // verifyResult === 'error' 时不做任何操作，保留当前登录状态
@@ -341,12 +377,39 @@ async function changePassword() {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  color: #409eff;
-  font-size: 20px;
+  gap: 8px;
+  padding: 0 12px;
+  color: #60a5fa;
+  font-size: 18px;
   font-weight: bold;
   border-bottom: 1px solid #2d2d2d;
   white-space: nowrap;
+}
+
+.logo-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.logo-edition {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  line-height: 1.5;
+}
+
+.logo-edition--sim {
+  background: rgba(217, 119, 6, 0.22);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+
+.logo-edition--real {
+  background: rgba(22, 163, 74, 0.22);
+  color: #4ade80;
+  border: 1px solid rgba(74, 222, 128, 0.45);
 }
 
 .logo.collapsed .logo-text {
@@ -360,51 +423,68 @@ async function changePassword() {
 }
 
 .layout-header {
-  background: #fff;
-  border-bottom: 1px solid #e6e6e6;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-base);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
-  height: 60px;
+  gap: 12px;
+  padding: 0 16px;
+  height: 56px;
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
 }
 
 .header-right {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+.edition-mode-tag {
+  flex-shrink: 0;
+  font-weight: var(--weight-medium);
+}
+
+.alarm-badge-trigger {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
 }
 
 .collapse-btn {
+  flex-shrink: 0;
   cursor: pointer;
-  color: #666;
+  color: var(--text-secondary);
 }
 .collapse-btn:hover {
-  color: #409eff;
+  color: var(--color-brand);
 }
 
 .header-icon {
   cursor: pointer;
-  color: #666;
+  color: var(--text-secondary);
 }
 .header-icon:hover {
-  color: #409eff;
+  color: var(--color-brand);
 }
 
 .system-status-dot {
-  color: #909399;
+  color: var(--text-disabled);
 }
 .system-status-dot.online {
-  color: #67c23a;
+  color: var(--color-success);
 }
 .system-status-dot.connecting {
-  color: #e6a23c;
+  color: var(--color-warning);
   animation: pulse-connecting 1.5s ease-in-out infinite;
 }
 @keyframes pulse-connecting {
@@ -417,13 +497,22 @@ async function changePassword() {
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  color: #333;
+  color: var(--text-primary);
+}
+
+.user-dropdown__name {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .layout-main {
-  background: #f5f7fa;
-  padding: 20px;
+  position: relative;
+  background: var(--bg-page);
+  padding: var(--space-4);
   overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .ml-12 {
@@ -431,30 +520,33 @@ async function changePassword() {
 }
 
 .text-danger {
-  color: #f56c6c;
+  color: var(--color-danger);
 }
 
 .breadcrumb-nav {
   font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .breadcrumb-nav :deep(.el-breadcrumb__inner) {
-  color: #909399;
+  color: var(--text-muted);
 }
 
 .breadcrumb-nav :deep(.el-breadcrumb__inner.is-link:hover) {
-  color: #409eff;
+  color: var(--color-brand);
 }
 
 .breadcrumb-nav :deep(.el-breadcrumb__item:last-child .el-breadcrumb__inner) {
-  color: #303133;
+  color: var(--text-primary);
   font-weight: 600;
 }
 
 .connecting-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(255,255,255,0.92);
+  background: var(--bg-surface);
+  opacity: 0.96;
   z-index: 100;
   display: flex;
   align-items: center;
@@ -466,8 +558,8 @@ async function changePassword() {
 .connecting-spinner {
   width: 40px;
   height: 40px;
-  border: 3px solid #e5e7eb;
-  border-top-color: #409eff;
+  border: 3px solid var(--border-base);
+  border-top-color: var(--color-brand);
   border-radius: 50%;
   margin: 0 auto 16px;
   animation: spin 0.8s linear infinite;
@@ -475,12 +567,12 @@ async function changePassword() {
 @keyframes spin { to { transform: rotate(360deg) } }
 .connecting-text {
   font-size: 16px;
-  color: #303133;
+  color: var(--text-primary);
   font-weight: 600;
   margin-bottom: 6px;
 }
 .connecting-sub {
   font-size: 13px;
-  color: #909399;
+  color: var(--text-muted);
 }
 </style>

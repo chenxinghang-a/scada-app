@@ -1,14 +1,25 @@
 <template>
   <div class="login-page">
-    <main class="login-card">
+    <main class="login-card" :class="editionCardClass">
       <!-- 品牌区 -->
       <header class="login-brand">
         <span class="login-logo" aria-hidden="true">
           <el-icon :size="30"><Monitor /></el-icon>
         </span>
-        <h1 class="login-title">SmartSCADA</h1>
-        <p class="login-subtitle">工业数据采集与监控系统</p>
+        <div class="login-title-row">
+          <h1 class="login-title">SmartSCADA</h1>
+          <span v-if="editionLabel" class="edition-pill" :class="editionPillClass">
+            {{ editionLabel }}
+          </span>
+        </div>
+        <p class="login-subtitle">{{ editionSubtitle }}</p>
       </header>
+
+      <!-- 真实版安全提示 -->
+      <div v-if="appStore.isRealEdition" class="security-note" role="note">
+        <el-icon class="security-note__icon" :size="16"><Lock /></el-icon>
+        <span>真实版首次登录须修改初始密码后方可进入系统</span>
+      </div>
 
       <!-- 表单区 -->
       <el-form
@@ -25,7 +36,8 @@
             placeholder="请输入用户名"
             :prefix-icon="User"
             size="large"
-            @keyup.enter="handleLogin"
+            autocomplete="username"
+            autofocus
           />
         </el-form-item>
 
@@ -37,7 +49,7 @@
             :prefix-icon="Lock"
             size="large"
             show-password
-            @keyup.enter="handleLogin"
+            autocomplete="current-password"
           />
         </el-form-item>
 
@@ -46,9 +58,9 @@
         <el-form-item class="login-submit">
           <el-button
             type="primary"
+            native-type="submit"
             size="large"
             :loading="loading"
-            @click="handleLogin"
             class="login-btn"
           >
             {{ loading ? '登录中...' : '登 录' }}
@@ -62,24 +74,27 @@
           <el-icon :size="14"><Monitor /></el-icon>
           <span>SmartSCADA {{ appVersion }}</span>
         </div>
-        <div v-if="isDev" class="footer-hint">默认账号: admin / admin123</div>
+        <div v-if="isDev && !appStore.isRealEdition" class="footer-hint">默认账号: admin / admin123</div>
       </footer>
     </main>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed, onMounted, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import { User, Lock } from '@element-plus/icons-vue'
 import { ElMessage, type FormInstance } from 'element-plus'
+import { systemApi } from '@/api/system'
 import { useAuthStore } from '@/stores/auth'
+import { useAppStore } from '@/stores/app'
 
 const isDev = import.meta.env.DEV
 const appVersion = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'v1.0.0'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const appStore = useAppStore()
 const formRef = ref<FormInstance>()
 const loading = ref(false)
 const errorMsg = ref('')
@@ -87,6 +102,48 @@ const errorMsg = ref('')
 const form = reactive({
   username: '',
   password: '',
+})
+
+const editionLabel = computed(() => {
+  if (appStore.isSimulatorEdition) return '模拟版'
+  if (appStore.isRealEdition) return '真实版'
+  return ''
+})
+
+const editionPillClass = computed(() => {
+  if (appStore.isSimulatorEdition) return 'edition-pill--simulator'
+  if (appStore.isRealEdition) return 'edition-pill--real'
+  return ''
+})
+
+const editionCardClass = computed(() => {
+  if (appStore.isSimulatorEdition) return 'login-card--simulator'
+  if (appStore.isRealEdition) return 'login-card--real'
+  return ''
+})
+
+const editionSubtitle = computed(() => {
+  if (appStore.isSimulatorEdition) return '工业数据采集与监控系统 · 仿真运行环境'
+  if (appStore.isRealEdition) return '工业数据采集与监控系统 · 现场生产环境'
+  return '工业数据采集与监控系统'
+})
+
+watchEffect(() => {
+  const suffix = editionLabel.value ? ` ${editionLabel.value}` : ''
+  document.title = `SmartSCADA${suffix} - 登录`
+})
+
+onMounted(() => {
+  // 优先读取 Electron 注入的 window.__SCADA_EDITION__；未注入时静默从健康接口同步版本形态
+  if (typeof window !== 'undefined' && window.__SCADA_EDITION__) {
+    appStore.applyEdition(window.__SCADA_EDITION__)
+  } else {
+    systemApi.getHealth(true)
+      .then((h) => {
+        if (h?.edition) appStore.applyEdition(h.edition, h.edition_locked)
+      })
+      .catch(() => { /* 登录页背景探测失败不弹错误 */ })
+  }
 })
 
 const rules = {
@@ -98,17 +155,21 @@ const rules = {
 }
 
 async function handleLogin() {
+  if (loading.value) return
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
 
   loading.value = true
   errorMsg.value = ''
   try {
-    const data = await authStore.login(form.username, form.password)
+    const data = await authStore.login(form.username.trim(), form.password)
     if (!data) {
       errorMsg.value = '登录响应异常，请稍后重试'
       ElMessage.error('登录响应异常')
       return
+    }
+    if (data.edition) {
+      appStore.applyEdition(data.edition)
     }
     if (data.success) {
       // 检查是否需要强制改密
@@ -169,41 +230,101 @@ async function handleLogin() {
   padding: var(--space-8) var(--space-6) var(--space-6);
   background: var(--bg-surface);
   border: 1px solid var(--border-base);
+  border-top: 3px solid var(--color-brand);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
+}
+
+.login-card--simulator {
+  border-top-color: var(--color-warning);
+}
+
+.login-card--real {
+  border-top-color: var(--color-success);
 }
 
 /* ===== 品牌区 ===== */
 .login-brand {
   text-align: center;
-  margin-bottom: var(--space-8);
+  margin-bottom: var(--space-6);
 }
 
 .login-logo {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 64px;
-  height: 64px;
-  margin-bottom: var(--space-4);
+  width: 60px;
+  height: 60px;
+  margin-bottom: var(--space-3);
   border-radius: var(--radius-lg);
   background: var(--color-brand-soft);
   color: var(--color-brand);
   border: 1px solid var(--border-base);
 }
 
+.login-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-2);
+}
+
 .login-title {
-  margin: 0 0 var(--space-2);
+  margin: 0;
   font-size: var(--font-2xl);
   font-weight: var(--weight-semibold);
   letter-spacing: 0.02em;
   color: var(--text-primary);
 }
 
+.edition-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-xs);
+  font-weight: var(--weight-semibold);
+  line-height: 1.6;
+}
+
+.edition-pill--simulator {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+  border: 1px solid var(--color-warning);
+}
+
+.edition-pill--real {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+  border: 1px solid var(--color-success);
+}
+
 .login-subtitle {
   margin: 0;
   font-size: var(--font-sm);
   color: var(--text-muted);
+}
+
+/* ===== 真实版安全提示 ===== */
+.security-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-brand-soft);
+  border: 1px solid var(--border-base);
+  color: var(--color-brand-strong);
+  font-size: var(--font-xs);
+  line-height: var(--leading-base);
+}
+
+.security-note__icon {
+  flex: none;
+  color: var(--color-brand);
 }
 
 /* ===== 表单区 ===== */

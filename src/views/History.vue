@@ -59,7 +59,7 @@
             <span class="window-operator" title="时间范围 × 聚合粒度 → 曲线点数">×</span>
             <div class="field">
               <label class="field__label">聚合粒度</label>
-              <el-select v-model="filter.interval" style="width:130px">
+              <el-select v-model="filter.interval" :empty-values="[null, undefined]" placeholder="原始" style="width:130px">
                 <el-option label="原始" value="" />
                 <el-option label="1分钟" value="1min" />
                 <el-option label="5分钟" value="5min" />
@@ -99,29 +99,29 @@
         <span class="panel__meta" v-if="tableData.length">共 {{ tableData.length }} 条</span>
       </div>
       <div class="panel__body">
-        <el-table :data="tableData" stripe max-height="420" v-loading="loading">
-          <el-table-column label="时间" width="190" class-name="mono-cell">
+        <el-table :data="tableData" stripe max-height="420" v-loading="loading" style="width:100%">
+          <el-table-column label="时间" min-width="190" class-name="mono-cell">
             <template v-slot:default="{ row }">{{ formatBucketTime(row) }}</template>
           </el-table-column>
           <el-table-column v-if="seriesList.length > 1" label="参数" min-width="140" show-overflow-tooltip>
             <template v-slot:default="{ row }">{{ registerLabel(row.__register) }}</template>
           </el-table-column>
-          <el-table-column label="平均值" width="110" align="right" class-name="mono-cell">
+          <el-table-column label="平均值" min-width="110" align="right" class-name="mono-cell">
             <template v-slot:default="{ row }">{{ fmtNum(bucketValue(row)) }}</template>
           </el-table-column>
-          <el-table-column label="最小值" width="110" align="right" class-name="mono-cell">
+          <el-table-column label="最小值" min-width="110" align="right" class-name="mono-cell">
             <template v-slot:default="{ row }">{{ fmtNum(row.min_value) }}</template>
           </el-table-column>
-          <el-table-column label="最大值" width="110" align="right" class-name="mono-cell">
+          <el-table-column label="最大值" min-width="110" align="right" class-name="mono-cell">
             <template v-slot:default="{ row }">{{ fmtNum(row.max_value) }}</template>
           </el-table-column>
-          <el-table-column label="采样数" width="90" align="right" class-name="mono-cell">
+          <el-table-column label="采样数" min-width="90" align="right" class-name="mono-cell">
             <template v-slot:default="{ row }">{{ row.sample_count ?? row.count ?? '-' }}</template>
           </el-table-column>
           <!-- 质量：区分「Good」和「未知」是重点。
                2026-10-25 之前入库的历史行 quality 为 NULL —— 那是「当时没记录」，
                不是「当时是好的」。两者必须视觉可分，否则等于伪造质量。 -->
-          <el-table-column label="质量" width="92" align="center">
+          <el-table-column label="质量" width="100" align="center">
             <template v-slot:default="{ row }">
               <span v-if="row.quality === 192 || row.quality === 0xC0" class="q-tag q-good">Good</span>
               <span v-else-if="row.quality == null" class="q-tag q-unknown">未记录</span>
@@ -602,8 +602,7 @@ async function exportData() {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4);
-  background: var(--bg-page);
+  padding: 0;
   color: var(--text-primary);
 }
 
@@ -725,7 +724,7 @@ async function exportData() {
 }
 
 .q-tag { display:inline-block; padding:1px 7px; border-radius:9px; font-size:11px; font-weight:600 }
-.q-good { background:#dafbe1; color:#1a7f37 }
-.q-bad { background:#ffebe9; color:#cf222e }
-.q-unknown { background:#eef1f4; color:#8b949e }
+.q-good { background: var(--color-success-soft); color: var(--color-success); }
+.q-bad { background: var(--color-danger-soft); color: var(--color-danger); }
+.q-unknown { background: var(--color-offline-soft); color: var(--text-muted); }
 </style>

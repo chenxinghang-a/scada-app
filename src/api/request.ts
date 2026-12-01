@@ -30,8 +30,9 @@ const api = axios.create({
   timeout: 30000,
 })
 
-// 防止 401 连锁跳转：标记正在跳转中，避免多个请求同时 401 导致反复刷新
+// 防止 401 / 强改密 连锁跳转：标记正在跳转中，避免多个并发请求导致反复提示/跳转
 let isRedirectingToLogin = false
+let isRedirectingToForceChange = false
 // token 刷新中标记，防止并发刷新
 let isRefreshing = false
 let refreshQueue: Array<{ resolve: (token: string) => void; reject: (err: any) => void }> = []
@@ -162,7 +163,7 @@ api.interceptors.response.use(
       return Promise.reject(error)
     }
 
-    const originalConfig = error.config as AxiosRequestConfig & { _retry?: boolean; _retryCount?: number }
+    const originalConfig = error.config as AxiosRequestConfig & { _retry?: boolean; _retryCount?: number; _silent?: boolean }
     // 拦截器抛错等异常可能没有 config，避免后续读属性崩溃
     if (!originalConfig) {
       return Promise.reject(error)
@@ -170,8 +171,8 @@ api.interceptors.response.use(
 
     const method = String(originalConfig.method || 'get').toLowerCase()
 
-    // 网络错误自动重试（最多3次，指数退避，仅限幂等方法）
-    if (!error.response && !originalConfig._retry && RETRYABLE_METHODS.includes(method)) {
+    // 网络错误自动重试（最多3次，指数退避，仅限幂等方法；静默探测不重试）
+    if (!error.response && !originalConfig._retry && !originalConfig._silent && RETRYABLE_METHODS.includes(method)) {
       const maxRetries = 3
       const retryCount = originalConfig._retryCount || 0
 
@@ -251,6 +252,23 @@ api.interceptors.response.use(
       }
 
       if (status === 403) {
+        // 已认证请求遇到 MUST_CHANGE_PASSWORD：同步强制改密标记，提示用户并导向改密页
+        if (usedToken && data?.code === 'MUST_CHANGE_PASSWORD') {
+          localStorage.setItem('scada_must_change_password', 'true')
+          if (!isRedirectingToForceChange) {
+            isRedirectingToForceChange = true
+            setTimeout(() => { isRedirectingToForceChange = false }, 2000)
+            ElMessage.warning('请先完成初始密码修改')
+          }
+          if (router.currentRoute.value.path !== '/force-change-password') {
+            Promise.resolve(router.push('/force-change-password')).catch(() => {
+              if (typeof window !== 'undefined') {
+                window.location.hash = '#/force-change-password'
+              }
+            })
+          }
+          return Promise.reject(error)
+        }
         // 首次登录强改密：后端按契约用 **403** 表达业务信号，响应体是**成功体**
         // （含 token / refresh_token / user / status='must_change_password'）。
         // 这是「进入改密流程」的入口 —— 必须原样交给调用方
@@ -274,12 +292,16 @@ api.interceptors.response.use(
           || /^(forbidden|insufficient permissions?)$/i.test(detail)
           || Array.isArray(data?.required_roles)
           || typeof data?.required_permission === 'string'
-        ElMessage.error(isGenericForbidden ? '权限不足' : detail)
+        if (!originalConfig._silent) {
+          ElMessage.error(isGenericForbidden ? '权限不足' : detail)
+        }
       } else if (status !== 401) {
         // 非 401/403 错误不跳转，只提示（后端错误体可能用 error 或 message 字段）
-        ElMessage.error(data?.error || data?.message || `请求失败 (${status})`)
+        if (!originalConfig._silent) {
+          ElMessage.error(data?.error || data?.message || `请求失败 (${status})`)
+        }
       }
-    } else {
+    } else if (!originalConfig._silent) {
       // 网络错误不跳转，只提示
       ElMessage.error('网络连接失败，请检查后端服务是否启动')
     }

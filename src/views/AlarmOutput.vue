@@ -174,6 +174,7 @@ const lastUpdate = ref<Date | null>(null)
 // 各操作的在途标记，避免重复点击并发提交
 const busy = reactive({ silence: false, reset: false, manual: false, broadcast: false })
 let socket: ReturnType<typeof io> | null = null
+let isUnmounted = false
 // 请求序号：状态/区域/历史并发刷新时丢弃过期响应
 let statusSeq = 0
 let areasSeq = 0
@@ -196,7 +197,12 @@ onMounted(async () => {
   connectSocket()
 })
 
-onUnmounted(() => { socket?.disconnect() })
+onUnmounted(() => {
+  isUnmounted = true
+  socket?.off()
+  socket?.disconnect()
+  socket = null
+})
 
 // ========== 展示辅助 ==========
 function levelKey(level: string): string { return LEVEL_TEXT[level] ? level : 'normal' }
@@ -304,10 +310,10 @@ function connectSocket() {
     reconnectionDelay: 3000,
   })
   // 重连后主动拉一次状态，避免灯塔画面停留在断线前的旧状态
-  socket.on('connect', () => loadStatus())
-  socket.on('alarm', () => loadStatus())
+  socket.on('connect', () => { if (!isUnmounted) loadStatus() })
+  socket.on('alarm', () => { if (!isUnmounted) loadStatus() })
   socket.on('broadcast', (data: any) => {
-    if (!data) return
+    if (isUnmounted || !data) return
     broadcastHistory.value.unshift(data)
     if (broadcastHistory.value.length > BCAST_HISTORY_MAX) broadcastHistory.value.pop()
   })
@@ -365,8 +371,7 @@ async function sendBroadcast() {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4);
-  background: var(--bg-page);
+  padding: 0;
   color: var(--text-primary);
 }
 

@@ -153,6 +153,7 @@ let themeObserver: MutationObserver | null = null
 
 // 轮询
 let refreshTimer: ReturnType<typeof setInterval> | null = null
+let isUnmounted = false
 
 // 快速切换时间范围时慢响应会覆盖新数据，用请求序号丢弃过期响应
 let historyReqId = 0
@@ -351,9 +352,8 @@ function updateChart() {
 function handleResize() { cpuChartInstance?.resize() }
 
 onMounted(async () => {
-  await refreshMetrics()
-  await loadHistory()
-  await loadSummary()
+  await Promise.allSettled([refreshMetrics(), loadHistory(), loadSummary()])
+  if (isUnmounted) return
 
   // 每30秒自动刷新
   refreshTimer = setInterval(() => {
@@ -364,7 +364,7 @@ onMounted(async () => {
 
   // 深浅主题切换后重建图表实例（ECharts 不支持运行时换主题）
   themeObserver = new MutationObserver(() => {
-    if (!cpuChartInstance) return
+    if (!cpuChartInstance || isUnmounted) return
     cpuChartInstance = applyScadaTheme(cpuChartInstance, echarts)
     updateChart()
   })
@@ -372,6 +372,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  isUnmounted = true
   if (refreshTimer) {
     clearInterval(refreshTimer)
     refreshTimer = null
@@ -393,8 +394,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4);
-  background: var(--bg-page);
+  padding: 0;
   color: var(--text-primary);
 }
 

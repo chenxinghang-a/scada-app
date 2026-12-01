@@ -147,7 +147,7 @@
               <span class="tag" :class="'tag--' + statusTagKind(row.alarm_level)">{{ LEVEL_TEXT[row.alarm_level] || row.alarm_level }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="alarm_message" label="报警信息" show-overflow-tooltip />
+          <el-table-column prop="alarm_message" label="报警信息" min-width="180" show-overflow-tooltip />
           <el-table-column prop="threshold" label="阈值" width="90" align="right" class-name="mono-cell" />
           <el-table-column prop="actual_value" label="实际值" width="100" align="right" class-name="mono-cell">
             <template v-slot:default="{ row }">{{ fmtNum(row.actual_value) }}</template>
@@ -420,8 +420,7 @@ async function exportAlarms() {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-4);
-  background: var(--bg-page);
+  padding: 0;
   color: var(--text-primary);
 }
 

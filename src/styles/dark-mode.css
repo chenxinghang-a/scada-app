@@ -192,6 +192,49 @@ body {
   color: var(--text-muted);
 }
 
+/* ---------- 提示条 / 开关 / 数字输入 / 下拉菜单 ---------- */
+[data-theme='dark'] .el-alert {
+  border: 1px solid var(--border-base);
+}
+
+[data-theme='dark'] .el-alert--warning.is-light {
+  background-color: var(--color-warning-soft);
+  color: var(--color-warning);
+  border-color: var(--color-warning);
+}
+
+[data-theme='dark'] .el-alert--info.is-light {
+  background-color: var(--color-info-soft);
+  color: var(--color-info);
+  border-color: var(--color-info);
+}
+
+[data-theme='dark'] .el-input-number__decrease,
+[data-theme='dark'] .el-input-number__increase {
+  background-color: var(--bg-surface);
+  border-color: var(--border-base);
+  color: var(--text-secondary);
+}
+
+[data-theme='dark'] .el-input-number__decrease:hover,
+[data-theme='dark'] .el-input-number__increase:hover {
+  color: var(--color-brand);
+}
+
+[data-theme='dark'] .el-dropdown-menu {
+  background-color: var(--bg-surface);
+  border-color: var(--border-base);
+}
+
+[data-theme='dark'] .el-dropdown-menu__item {
+  color: var(--text-primary);
+}
+
+[data-theme='dark'] .el-dropdown-menu__item:not(.is-disabled):hover {
+  background-color: var(--bg-hover);
+  color: var(--color-brand);
+}
+
 /* ---------- 滚动条 ---------- */
 [data-theme='dark'] ::-webkit-scrollbar {
   width: 8px;
