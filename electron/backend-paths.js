@@ -75,12 +75,20 @@ function getBackendPath(opts) {
 /**
  * `runtime.json` 的全部候选路径（按优先级）。纯函数，不碰文件系统。
  *
+ * 若传入 `runtimeDataDir`（如版本隔离目录 `<userData>/backend/data`），
+ * 会把 `<runtimeDataDir>/runtime.json` 放在首位优先探测，同时保留 bundled 回退。
+ *
  * @param {string} backendExePath 后端 exe 的绝对路径
+ * @param {string} [runtimeDataDir] 可选的隔离数据目录
  * @returns {string[]}
  */
-function runtimeJsonCandidates(backendExePath) {
+function runtimeJsonCandidates(backendExePath, runtimeDataDir) {
   const dir = path.dirname(String(backendExePath));
-  return RUNTIME_JSON_RELATIVE.map((parts) => path.join(dir, ...parts));
+  const bundled = RUNTIME_JSON_RELATIVE.map((parts) => path.join(dir, ...parts));
+  if (runtimeDataDir) {
+    return [path.join(String(runtimeDataDir), 'runtime.json'), ...bundled];
+  }
+  return bundled;
 }
 
 /**
@@ -91,10 +99,11 @@ function runtimeJsonCandidates(backendExePath) {
  * 而真正要钉住的是「候选集合覆盖了真实布局」。
  *
  * @param {string} backendExePath
+ * @param {string} [runtimeDataDir] 可选的隔离数据目录
  * @returns {string|null}
  */
-function findRuntimeJson(backendExePath) {
-  for (const cand of runtimeJsonCandidates(backendExePath)) {
+function findRuntimeJson(backendExePath, runtimeDataDir) {
+  for (const cand of runtimeJsonCandidates(backendExePath, runtimeDataDir)) {
     try {
       if (fs.statSync(cand).isFile()) return cand;
     } catch (e) {
@@ -114,10 +123,11 @@ function findRuntimeJson(backendExePath) {
  * 不会像 Python 那样把 `bool` 当 `int` 用（那边的 `read_runtime_port` 需要显式排除）。
  *
  * @param {string} backendExePath
+ * @param {string} [runtimeDataDir] 可选的隔离数据目录
  * @returns {number|null}
  */
-function readRuntimePort(backendExePath) {
-  const file = findRuntimeJson(backendExePath);
+function readRuntimePort(backendExePath, runtimeDataDir) {
+  const file = findRuntimeJson(backendExePath, runtimeDataDir);
   if (!file) return null;
   let obj;
   try {

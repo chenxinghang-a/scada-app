@@ -21,11 +21,35 @@ const { isFirstRun, markComplete } = require('./first-run')
 const backendPaths = require('./backend-paths')
 // GPU / 沙箱降级阶梯的**纯决策层**（级别怎么升、粘性成功级别怎么算；可单测）。
 const gpuPolicy = require('./gpu-policy')
+// 双版本（模拟版 simulator / 真实版 real）配置与隔离路径解析（可单测）。
+const editionModule = require('./edition')
+
+// ============ 版本解析与 userData 隔离 ============
+// 必须在 LAUNCH_MARKER / STARTUP_LOG / requestSingleInstanceLock() 之前完成，
+// 才能保证模拟版与真实版各自拥有独立的 %APPDATA%\SmartSCADA-Sim / SmartSCADA-Real
+// 以及独立的单实例锁（两者可同时运行）。
+const editionInfo = editionModule.getEditionProfile({ argv: process.argv, env: process.env })
+const hasExplicitUserDataDir = process.argv.some(
+  (a) => a === '--user-data-dir' || a.startsWith('--user-data-dir='),
+)
+try {
+  const explicitDir = hasExplicitUserDataDir ? app.getPath('userData') : null
+  if (typeof app.setName === 'function') app.setName(editionInfo.appName)
+  if (typeof app.setPath === 'function') {
+    if (!hasExplicitUserDataDir) {
+      app.setPath('userData', path.join(app.getPath('appData'), editionInfo.appName))
+    } else if (explicitDir) {
+      app.setPath('userData', explicitDir)
+    }
+  }
+} catch (e) {
+  console.error('[edition] 设置隔离 userData 失败（忽略）：', e && e.message)
+}
 
 // ============ 常量 ============
-// 端口默认回退到 5000（向后兼容 / 模拟模式）。真实模式下后端监听 5001，
-// 实际端口以运行时文件 runtime.json 为准（见 syncBackendPort / resolveBackendPort）。
-let BACKEND_PORT = 5000
+// 端口按当前版本决定：模拟版默认 5000，真实版默认 5001，互不串连。
+// 实际端口以当前版本隔离目录下的 runtime.json 为准（见 syncBackendPort / resolveBackendPort）。
+let BACKEND_PORT = editionInfo.defaultPort
 const BACKEND_HOST = '127.0.0.1'
 const HEALTH_ENDPOINT = '/api/health/status'
 const isDev = !app.isPackaged
@@ -201,6 +225,7 @@ function writeStartupLog(phase, extra) {
     const line = JSON.stringify(Object.assign({
       at: new Date().toISOString(),
       phase,
+      edition: editionInfo.edition,
       version: app.getVersion(),
       pid: process.pid,
       packaged: app.isPackaged,
@@ -221,7 +246,7 @@ function showWindowFailureDialog(err) {
   const dir = STARTUP_LOG ? path.dirname(STARTUP_LOG) : '(拿不到 userData)'
   try {
     dialog.showErrorBox(
-      'SmartSCADA 启动失败：无法创建窗口',
+      `${editionInfo.displayName} 启动失败：无法创建窗口`,
       `窗口创建失败，应用无法继续启动。\n\n` +
       `原因：${msg}\n\n` +
       `诊断日志（每次启动都会追加一行）：\n${STARTUP_LOG || '(不可用)'}\n\n` +
@@ -309,18 +334,68 @@ function sendToRenderer(channel, data) {
   }
 }
 
-// 把当前解析出的后端端口注入渲染进程（仅 main.js 侧，无需改动 preload/src）。
+// 把当前解析出的后端端口与版本标识注入渲染进程（仅 main.js 侧，无需改动 preload/src）。
 // 前端约定：从 window.__BACKEND_PORT__ 读取实际端口用于 axios baseURL / WebSocket，
-// 回退值 5000 与历史行为一致。main.js 在端口确定或变更时调用本函数（带去重）。
+// 从 window.__SCADA_EDITION__ 读取当前版本（'simulator' | 'real'）。main.js 在确定或变更时调用本函数（带去重）。
 let _lastPushedPort = null
+let _lastPushedEdition = null
 function pushBackendPortToRenderer() {
   // 窗口还没建（--hidden 自启动）/已销毁时不能置去重标记：否则窗口稍后创建时
-  // 会因为端口"已推送过"而永远拿不到 __BACKEND_PORT__，前端一直用回退的 5000。
+  // 会因为端口"已推送过"而永远拿不到 __BACKEND_PORT__，前端一直用回退端口。
   if (!mainWindow || mainWindow.isDestroyed()) return
-  const p = Number(BACKEND_PORT) || 5000
-  if (p === _lastPushedPort) return
+  const p = Number(BACKEND_PORT) || editionInfo.defaultPort
+  const ed = editionInfo.edition
+  if (p === _lastPushedPort && ed === _lastPushedEdition) return
   _lastPushedPort = p
-  mainWindow.webContents.executeJavaScript(`window.__BACKEND_PORT__ = ${p};`).catch(() => {})
+  _lastPushedEdition = ed
+  mainWindow.webContents.executeJavaScript(
+    `window.__BACKEND_PORT__ = ${p}; window.__SCADA_EDITION__ = ${JSON.stringify(ed)};`
+  ).catch(() => {})
+}
+
+// ============ 隔离后端运行目录与种子配置 ============
+function getBackendRuntimeDirs() {
+  let userDataDir = ''
+  try { userDataDir = app.getPath('userData') } catch (e) {}
+  const base = userDataDir ? path.join(userDataDir, 'backend') : null
+  return {
+    dataDir: process.env.SCADA_DATA_DIR || (base ? path.join(base, 'data') : null),
+    configDir: process.env.SCADA_CONFIG_DIR || (base ? path.join(base, 'config') : null),
+    logDir: process.env.SCADA_LOG_DIR || (base ? path.join(base, 'logs') : null),
+  }
+}
+
+function copyDirMissingFiles(srcDir, destDir) {
+  fs.mkdirSync(destDir, { recursive: true })
+  const entries = fs.readdirSync(srcDir, { withFileTypes: true })
+  for (const entry of entries) {
+    if (entry.name === '.guardvibe' || entry.name === '__pycache__') continue
+    const srcPath = path.join(srcDir, entry.name)
+    const destPath = path.join(destDir, entry.name)
+    if (entry.isDirectory()) {
+      copyDirMissingFiles(srcPath, destPath)
+    } else if (entry.isFile() && !fs.existsSync(destPath)) {
+      fs.copyFileSync(srcPath, destPath)
+    }
+  }
+}
+
+function ensureBackendConfigSeeded(backendExePath, configDir) {
+  if (!configDir) return
+  try {
+    fs.mkdirSync(configDir, { recursive: true })
+    const backendDir = path.dirname(backendExePath)
+    const seedCandidates = [
+      path.join(backendDir, '_internal', '配置'),
+      path.join(backendDir, '配置'),
+    ]
+    const seedDir = seedCandidates.find((d) => {
+      try { return fs.existsSync(d) && fs.statSync(d).isDirectory() } catch { return false }
+    })
+    if (seedDir) copyDirMissingFiles(seedDir, configDir)
+  } catch (e) {
+    console.warn('[backend] 初始化隔离配置目录失败（忽略）：', e && e.message)
+  }
 }
 
 // ============ 端口 & 健康检查 ============
@@ -335,13 +410,14 @@ function isPortOpen(port) {
 }
 
 // 读取后端写入的 runtime.json，拿回本次启动的真实端口。
-// 读不到（后端尚未写入 / 布局不符 / 文件被删）时返回 null，调用方回退到 BACKEND_PORT 或探测。
-//
-// 候选路径与「两种布局都探测」的口径集中在 electron/backend-paths.js，
-// 且与 CI 闸门 tools/verify-backend-runtime.js 共用同一份实现 —— 不允许各写一份。
-// 每次调用都重新解析路径：后端可能刚写完文件，且打包/开发布局不同。
+// 优先探测当前版本隔离目录下的 <userData>/backend/data/runtime.json，再回退到 backend-paths.js。
+// 为防止模拟版(5000)与真实版(5001)互相串连，从共享路径读到的端口仅接受当前版本的合法端口。
 function readRuntimePort() {
-  return backendPaths.readRuntimePort(getBackendPath())
+  const { dataDir } = getBackendRuntimeDirs()
+  const p = backendPaths.readRuntimePort(getBackendPath(), dataDir)
+  if (!p) return null
+  if (dataDir && fs.existsSync(path.join(dataDir, 'runtime.json'))) return p
+  return editionInfo.fallbackPorts.includes(p) ? p : null
 }
 
 // 把 runtime.json 中的端口同步到模块级 BACKEND_PORT（仅在确有值时更新），
@@ -365,14 +441,14 @@ function checkBackendHealth(port) {
   })
 }
 
-// 启动时确定后端端口：
-//   1) 优先读 runtime.json（后端已写好真实端口）；
-//   2) 读不到则探测 5000 / 5001 哪个能通健康检查；
-//   3) 都没有则回退 5000（向后兼容）。
+// 启动时确定后端端口（严格按当前版本隔离，绝不跨版探测）：
+//   1) 优先读当前版本隔离 runtime.json；
+//   2) 读不到则仅探测当前版本的端口列表（模拟版仅 5000，真实版仅 5001）；
+//   3) 都没有则回退当前版本 defaultPort。
 async function resolveBackendPort() {
   const rp = readRuntimePort()
   if (rp) { BACKEND_PORT = rp; console.log(`runtime.json 指定端口: ${rp}`); pushBackendPortToRenderer(); return rp }
-  for (const cand of [5000, 5001]) {
+  for (const cand of editionInfo.fallbackPorts) {
     if (await isPortOpen(cand) && await checkBackendHealth(cand)) {
       BACKEND_PORT = cand
       console.log(`探测到后端端口: ${cand}`)
@@ -380,10 +456,10 @@ async function resolveBackendPort() {
       return cand
     }
   }
-  console.warn('未从 runtime.json / 探测获得后端端口，回退 5000')
-  BACKEND_PORT = 5000
+  BACKEND_PORT = editionInfo.defaultPort
+  console.warn(`未从 runtime.json / 探测获得后端端口，回退 ${BACKEND_PORT}`)
   pushBackendPortToRenderer()
-  return 5000
+  return BACKEND_PORT
 }
 
 function waitForBackendNonBlocking() {
@@ -451,9 +527,9 @@ function rebuildTrayMenu() {
     { type: 'separator' },
     { label: '重启后端', enabled: backendOwnedByUs, click: () => restartBackendManual() },
     { type: 'separator' },
-    { label: '退出 SmartSCADA', click: () => quitApp() },
+    { label: `退出 ${editionInfo.displayName}`, click: () => quitApp() },
   ]))
-  tray.setToolTip(`SmartSCADA — ${backendHealthy ? '在线' : '离线'} :${BACKEND_PORT}`)
+  tray.setToolTip(`${editionInfo.displayName} — ${backendHealthy ? '在线' : '离线'} :${BACKEND_PORT}`)
 }
 
 function createTray() {
@@ -500,10 +576,27 @@ async function startBackend() {
   }
 
   try {
-    backendProcess = spawn(exe, [], { cwd: path.dirname(exe), stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
+    const { dataDir, configDir, logDir } = getBackendRuntimeDirs()
+    if (dataDir) { try { fs.mkdirSync(dataDir, { recursive: true }) } catch (e) {} }
+    if (logDir) { try { fs.mkdirSync(logDir, { recursive: true }) } catch (e) {} }
+    if (configDir) ensureBackendConfigSeeded(exe, configDir)
+
+    const spawnEnv = Object.assign({}, process.env)
+    if (dataDir && !spawnEnv.SCADA_DATA_DIR) spawnEnv.SCADA_DATA_DIR = dataDir
+    if (configDir && !spawnEnv.SCADA_CONFIG_DIR) spawnEnv.SCADA_CONFIG_DIR = configDir
+    if (logDir && !spawnEnv.SCADA_LOG_DIR) spawnEnv.SCADA_LOG_DIR = logDir
+    if (!spawnEnv.SCADA_EDITION) spawnEnv.SCADA_EDITION = editionInfo.edition
+    if (!spawnEnv.SCADA_PORT) spawnEnv.SCADA_PORT = String(editionInfo.defaultPort)
+
+    backendProcess = spawn(exe, editionInfo.backendArgs, {
+      cwd: path.dirname(exe),
+      env: spawnEnv,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      windowsHide: true,
+    })
     backendPID = backendProcess.pid
     backendOwnedByUs = true
-    console.log(`后端已 spawn PID=${backendPID}`)
+    console.log(`后端已 spawn (${editionInfo.edition}, port=${spawnEnv.SCADA_PORT}) PID=${backendPID}`)
 
     backendProcess.stdout.on('data', d => {
       const msg = d.toString().trim()
@@ -625,7 +718,7 @@ function createWindow() {
   const iconPath = path.join(__dirname, '..', 'resources', 'icon.ico')
   const opts = {
     width: 1400, height: 900, minWidth: 1024, minHeight: 700,
-    title: 'SmartSCADA', show: false,
+    title: editionInfo.displayName, show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), nodeIntegration: false, contextIsolation: true },
   }
   if (fs.existsSync(iconPath)) opts.icon = iconPath
@@ -679,6 +772,7 @@ function createWindow() {
     // 帧重新加载成功 → 渲染进程恢复可用（刷新/重试后别再拦住状态通知）
     rendererGone = false
     _lastPushedPort = null
+    _lastPushedEdition = null
     pushBackendPortToRenderer()
   })
 
@@ -737,13 +831,13 @@ function createShortcuts() {
       }
     }
 
-    const desk = path.join(app.getPath('desktop'), 'SmartSCADA.lnk')
+    const desk = path.join(app.getPath('desktop'), `${editionInfo.shortcutName}.lnk`)
     ensureShortcut(desk, '桌面')
     const appData = process.env.APPDATA || path.join(require('os').homedir(), 'AppData', 'Roaming')
-    const smDir = path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'SmartSCADA')
+    const smDir = path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', editionInfo.startMenuDir)
     try {
       if (!fs.existsSync(smDir)) fs.mkdirSync(smDir, { recursive: true })
-      ensureShortcut(path.join(smDir, 'SmartSCADA.lnk'), '开始菜单')
+      ensureShortcut(path.join(smDir, `${editionInfo.shortcutName}.lnk`), '开始菜单')
     } catch (e) {
       // 开始菜单快捷方式失败不影响启动，但**必须出声** ——
       // 静默吞掉的话用户只会觉得"装了但找不到"。
@@ -752,16 +846,14 @@ function createShortcuts() {
 
     // 孤儿 lnk（2026-10-10 实机发现）：**旧版本**曾在 `Programs\` 直下写过
     // `SmartSCADA.lnk`（无子目录）；升级后新版本只管子目录版，它就成了没人管的孤儿。
-    // 实测形态：外部工具把它写坏成 `C:\Users\<user>\AppData\...\SmartSCADA-1033\SmartSCADA.exe`
-    // （反斜杠全部丢失 + 指向已不存在的目录）—— 它显示在开始菜单里、**点击必失败**。
-    // 处理原则：**只修不删** —— 用户可能把它「固定到开始菜单/任务栏」（固定项引用该
-    // 文件路径），删了会变成死链；存在但目标不对 → 重写为当前 exe。
-    // 不新建：仅当它已存在才处理（全新环境不应产生无子目录版）。
-    const orphan = path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'SmartSCADA.lnk')
-    try {
-      if (fs.existsSync(orphan)) ensureShortcut(orphan, '开始菜单(旧版残留)')
-    } catch (e) {
-      console.warn('[shortcut] 开始菜单旧版残留处理失败：', e && e.message)
+    // 仅在真实版（real）接管修复，避免模拟版抢占旧版快捷方式。
+    if (editionInfo.edition === 'real') {
+      const orphan = path.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'SmartSCADA.lnk')
+      try {
+        if (fs.existsSync(orphan)) ensureShortcut(orphan, '开始菜单(旧版残留)')
+      } catch (e) {
+        console.warn('[shortcut] 开始菜单旧版残留处理失败：', e && e.message)
+      }
     }
   } catch (e) {
     console.warn('[shortcut] 桌面快捷方式创建失败：', e && e.message)

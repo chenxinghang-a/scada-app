@@ -1,0 +1,70 @@
+{
+  "appId": "com.smartscada.sim",
+  "productName": "SmartSCADA-Sim",
+  "executableName": "SmartSCADA-Sim",
+  "extraMetadata": {
+    "scadaEdition": "simulator"
+  },
+  "directories": {
+    "output": "release-sim"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*",
+    "resources/**/*"
+  ],
+  "extraResources": [
+    {
+      "from": "backend/",
+      "to": "backend/",
+      "filter": [
+        "**/*",
+        "!**/*.log",
+        "!**/*.log.*",
+        "!logs/**",
+        "!_internal/logs/**",
+        "!exports/**",
+        "!_internal/exports/**",
+        "!data/**",
+        "!metrics/**",
+        "!_internal/metrics/**",
+        "!backups/**",
+        "!.env",
+        "!_internal/.env",
+        "!_internal/**/.env",
+        "!**/__pycache__/**",
+        "!**/*.pyc",
+        "!_internal/data/**",
+        "!_internal/backups/**",
+        "!src/**",
+        "!prev-*/**"
+      ]
+    }
+  ],
+  "win": {
+    "target": [
+      "nsis"
+    ],
+    "signAndEditExecutable": false
+  },
+  "nsis": {
+    "artifactName": "SmartSCADA-Sim-Setup-${version}.${ext}",
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "SmartSCADA-Sim",
+    "uninstallDisplayName": "SmartSCADA 模拟版 (${version})",
+    "include": "electron/installer-check.nsh"
+  },
+  "forceCodeSigning": false,
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "chenxinghang-a",
+      "repo": "scada-app",
+      "releaseType": "release",
+      "channel": "simulator"
+    }
+  ]
+}

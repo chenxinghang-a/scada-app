@@ -655,9 +655,12 @@ describe('CI 接线与常量耦合（防止闸门被摘掉 / 常量被改散）'
     expect(ciText).toMatch(/verify-backend-runtime\.js\s+--exe\s+backend\/scada-backend\.exe/)
   })
 
-  it('ci.yml 里真起了「安装包内」的后端（extraResources 的产物）', () => {
+  it('ci.yml 里真起了「安装包内」的后端（双版本 extraResources 的产物）', () => {
     expect(ciText).toMatch(
-      /verify-backend-runtime\.js\s+--exe\s+release\/win-unpacked\/resources\/backend\/scada-backend\.exe/,
+      /verify-backend-runtime\.js\s+--exe\s+release-sim\/win-unpacked\/resources\/backend\/scada-backend\.exe/,
+    )
+    expect(ciText).toMatch(
+      /verify-backend-runtime\.js\s+--exe\s+release-real\/win-unpacked\/resources\/backend\/scada-backend\.exe/,
     )
   })
 

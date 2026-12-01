@@ -80,6 +80,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: chenxinghang-a/scada
+          ref: main
           path: backend-src
 
       - name: Record workspace baseline (gate 8 · pre)
@@ -234,106 +235,54 @@ jobs:
         # 断言 #app 挂载成功且无未捕获异常（失败即挡住后面的打包）。
         run: npm run verify:dist-runtime
 
-      - name: Build NSIS installer
+      - name: Build NSIS installers (Simulator + Real)
         # 不走 npm run electron:build（它会再跑一遍 build），直接调 electron-builder。
-        #
-        # 输出重定向到文件而不是只打控制台：失败时用
-        # .github/scripts/emit_electron_failure.py 把关键行发成 annotation。
-        #
-        # 为什么必须走 annotation：CI 挂在远端时拿不到 job log
-        # （`/actions/jobs/{id}/logs` 需要管理员权限，只读访问 403），
-        # 而这是唯一公开可读的通道。本机复现不了本步骤失败
-        # （本机可成功产出安装包），所以远端日志是唯一线索。
-        #
-        # ★ 2026-10-19 起发布策略变更（决策 A：启用自动更新，走 GitHub Releases）：
-        #   - push 到 main（含 PR）→ `--publish never`，只出 artifact，不发 Release；
-        #   - push v* tag        → `--publish always`，把安装包 + latest.yml 发到 Release，
-        #                          已安装的旧版启动后即可检查到更新。
-        #   两条路径共用本 job 的全部闸门，保证「发的包」与「验过的包」是同一份。
-        #
-        # 历史坑（仍然有效）：electron-builder 检测到 GITHUB_ACTIONS=true 会自动进入
-        # 发布流程，缺 GH_TOKEN 时报 "GitHub Personal Access Token is not set" 并 exit 1
-        # —— 此时 NSIS 安装包已经构建完成，纯粹是发布阶段把 job 拖红。
-        # 所以 --publish never 显式写死；要发布时才在 tag 路径下切到 always。
+        # 双版本隔离构建：
+        #   - build/electron-builder.sim.json  -> release-sim/  (SmartSCADA-Sim, channel=simulator)
+        #   - build/electron-builder.real.json -> release-real/ (SmartSCADA-Real, channel=real)
+        # 始终使用 --publish never 构建；等全部 8 道闸门对两个版本均验证通过后，
+        # 仅在 refs/tags/v* 路径下统一由 softprops/action-gh-release 发布两个安装包与对应 yml，
+        # 彻底避免 latest.yml 互相覆盖及未验产物提前上传的问题。
         shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -o pipefail
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            echo "tag build -> publish to GitHub Releases"
-            npx electron-builder --win --publish always 2>&1 | tee electron-build.log
-          else
-            echo "branch build -> artifact only"
-            npx electron-builder --win --publish never 2>&1 | tee electron-build.log
-          fi
+          echo "=== Building Simulator Edition (SmartSCADA-Sim) ==="
+          npx electron-builder --win --config build/electron-builder.sim.json --publish never 2>&1 | tee electron-build.log
+          echo "=== Building Real Edition (SmartSCADA-Real) ==="
+          npx electron-builder --win --config build/electron-builder.real.json --publish never 2>&1 | tee -a electron-build.log
 
       - name: Assert workspace unchanged since checkout (gate 8 · post)
         # 第八道闸门的后半程：与上面 `gate 8 · pre` 拍的基线比对。
         #
         # 位置很关键 —— **紧跟 electron-builder 之后**，在其它产物验证之前：
-        # 到这一步「打包用的源码」就已经固定了（产物躺在 release/ 里），
+        # 到这一步「打包用的源码」就已经固定了（产物躺在 release-sim/ 与 release-real/ 里），
         # 此刻断言最准；再往后的步骤只读产物、不再影响源码。
-        #
-        # 判负即意味着：**这个安装包是用"与 checkout 不一致的源码"打的**，
-        # 下游七道闸门（asar / 版本一致 / 后端能跑 / 打包版能挂载）**全部看不见**这件事。
         # fail-closed：不一致则 exit 1，直接挡住本 job，不产出可发布的包。
         run: node tools/verify-workspace-frozen.js --post
 
-      - name: Verify asar integrity
-        # 第二道闸门：安装包内 app.asar 的 dist/index.html 引用必须全部存在且非空。
-        # 与 npm run verify:asar 是同一支脚本，理由同上 —— CI 不得绕过发布闸门。
-        run: node tools/verify-asar.js release/win-unpacked/resources/app.asar
+      - name: Verify asar integrity (Simulator)
+        run: node tools/verify-asar.js release-sim/win-unpacked/resources/app.asar
 
-      - name: Verify version coherence (frontend vs shipped backend)
-        # 第六道闸门（round 208）：**产物**里的前后端版本必须一致，且等于 package.json。
-        #
-        # 为什么必须单独有这一道：`verify-staging.js` 只管**源**（`backend/`），
-        # 而用户装到机器上的是**产物**（`release/win-unpacked/resources/**`），
-        # 中间隔着 electron-builder 的复制 + extraResources 过滤。
-        #
-        # 实测（2026-10-10，本机）：打出来的安装包是「前端 1.3.1081 + 后端 1.3.1079」——
-        # 当时的 verify-staging.js **只查 mtime、完全不查 VERSION**，
-        # 而 `cp -r` / `robocopy` 会把 mtime **刷新成复制那一刻**，
-        # 于是一份**陈旧后端**复制进 `backend/` 就能满足「mtime 晚于 HEAD」而过闸门
-        # （实测差 55 秒，放行）。后果是 `/api/health/status` 自报旧版本、UI 却是新版本。
-        #
-        # 判据是 fail-closed 的：读不到版本号也判负（没有「跳过」分支）。
-        run: node tools/verify-version-coherence.js --packaged release/win-unpacked --source backend --require-source
+      - name: Verify asar integrity (Real)
+        run: node tools/verify-asar.js release-real/win-unpacked/resources/app.asar
 
-      - name: Smoke shipped backend (from win-unpacked resources)
-        # 第四道闸门：验**安装包内**那一份后端能不能跑。
-        #
-        # 为什么必须单独验一次（不是重复上面的 staged 冒烟）：
-        # 上面那次跑的是 `backend/`（extraResources 的**源**），
-        # 这一次跑的是 `release/win-unpacked/resources/backend/`（extraResources 的**产物**）。
-        # 两者之间隔着 electron-builder 的复制 + filter —— 若 `_internal/` 被
-        # filter 漏掉、或 `to:` 路径写错，源目录照样完好、上面的冒烟照样绿，
-        # 而**装到用户机器上的那份是坏的**。
-        #
-        # 在此之前，CI 里没有任何一步看过 `resources/backend/`：
-        # `verify:dist` 只看 dist/，`verify-asar` 只看 app.asar 内的 dist 引用。
-        # 也就是说「安装包里的后端能不能跑」**从未被自动化验证过**。
-        #
-        # 另一个隐含收益：这一跑会顺带证明**打包后的路径深度**（多一层
-        # resources/）不会破坏后端自己的路径推导（paths.py 的 frozen 分支）。
-        run: node tools/verify-backend-runtime.js --exe release/win-unpacked/resources/backend/scada-backend.exe
+      - name: Verify version coherence (Simulator)
+        run: node tools/verify-version-coherence.js --packaged release-sim/win-unpacked --source backend --require-source
 
-      - name: Verify packaged runtime (launch shipped exe & probe #app)
-        # 第七道闸门（2026-10-10 事故②的教训）：**要发出去的那只 exe 本身**必须
-        # 真的能把页面挂载出来。dist 闸门（verify:dist-runtime）测的是源产物、
-        # 开发上下文 —— 事故②里同一份字节「闸门绿、装出来灰白屏」。
-        # 本步骤用一次性 userData（脚本内部保证，不碰 %APPDATA%）启动
-        # release/win-unpacked/SmartSCADA.exe，CDP 探针断言 #app 挂载 + 无渲染层致命错误。
-        #
-        # 探针输出由脚本自己落盘到 `.vitest_cache/packaged-runtime.log`，
-        # 失败时由 emit_electron_failure.py 发成 annotation —— 本步骤失败时
-        # job log 拿不到（403，需管理员），annotation 是唯一公开可读的通道。
-        # 2026-10-20 实测：本步骤偶发失败（重跑即绿），而当时的注解里只有
-        # electron-builder 的日志、没有探针输出，等于**红了但不知道为什么红**。
-        # 这里**不加** `| tee`：那会让 gate-parity 测试认不出本地 npm script，
-        # 等于把「本地能跑到同一道闸门」这条不变量弄丢。
-        run: node tools/verify-packaged-runtime.js
+      - name: Verify version coherence (Real)
+        run: node tools/verify-version-coherence.js --packaged release-real/win-unpacked --source backend --require-source
+
+      - name: Smoke shipped backend (Simulator)
+        run: node tools/verify-backend-runtime.js --exe release-sim/win-unpacked/resources/backend/scada-backend.exe
+
+      - name: Smoke shipped backend (Real)
+        run: node tools/verify-backend-runtime.js --exe release-real/win-unpacked/resources/backend/scada-backend.exe
+
+      - name: Verify packaged runtime (Simulator)
+        run: node tools/verify-packaged-runtime.js --exe release-sim/win-unpacked/SmartSCADA-Sim.exe
+
+      - name: Verify packaged runtime (Real)
+        run: node tools/verify-packaged-runtime.js --exe release-real/win-unpacked/SmartSCADA-Real.exe
 
       - name: Report build failure as annotation
         # 只在失败时执行：把 electron-builder 的关键行发成 annotation，
@@ -343,12 +292,6 @@ jobs:
         run: python .github/scripts/emit_electron_failure.py
 
       - name: Show disk usage (diagnostics)
-        # Windows runner 的 C: 盘约 70 GB 可用，但本步骤要同时容纳：
-        #   backend-src/ 源码 + PyInstaller 产物（约 113 MB）
-        #   node_modules（约 400 MB）+ .vite 缓存
-        #   release/win-unpacked（约 350 MB）+ NSIS 安装包（约 150 MB）
-        # 磁盘紧张时报错信息往往很隐晦（ENOSPC / makensis 失败），
-        # 所以无论成败都把磁盘状况留在日志里备查。
         if: always()
         shell: pwsh
         run: Get-PSDrive -PSProvider FileSystem | Select-Object Name, @{n='UsedGB';e={[math]::Round($_.Used/1GB,1)}}, @{n='FreeGB';e={[math]::Round($_.Free/1GB,1)}}
@@ -361,9 +304,30 @@ jobs:
           path: electron-build.log
           if-no-files-found: warn
 
-      - name: Upload NSIS installer
+      - name: Upload NSIS installers (Simulator + Real)
         uses: actions/upload-artifact@v4
         with:
           name: SmartSCADA-NSIS
-          path: release/*.exe
+          path: |
+            release-sim/*.exe
+            release-sim/*.blockmap
+            release-sim/*.yml
+            release-real/*.exe
+            release-real/*.blockmap
+            release-real/*.yml
           if-no-files-found: error
+
+      - name: Publish dual-edition release to GitHub Releases
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          generate_release_notes: true
+          files: |
+            release-sim/SmartSCADA-Sim-Setup-*.exe
+            release-sim/SmartSCADA-Sim-Setup-*.exe.blockmap
+            release-sim/simulator.yml
+            release-real/SmartSCADA-Real-Setup-*.exe
+            release-real/SmartSCADA-Real-Setup-*.exe.blockmap
+            release-real/real.yml

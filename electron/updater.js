@@ -1,6 +1,7 @@
 const { BrowserWindow, dialog, app } = require('electron')
 const path = require('path')
 const fs = require('fs')
+const { getEditionProfile } = require('./edition')
 
 // ===========================================================================
 // 自动更新：已启用（2026-10-19 决策 A —— 走 GitHub Releases）
@@ -106,6 +107,8 @@ function setupUpdater(getWindow) {
     return
   }
 
+  const editionInfo = getEditionProfile()
+  autoUpdater.channel = editionInfo.edition
   autoUpdater.autoDownload = false
   autoUpdater.autoInstallOnAppQuit = true
 
@@ -124,7 +127,7 @@ function setupUpdater(getWindow) {
 
     dialog.showMessageBox(win, {
       type: 'info', title: '发现新版本',
-      message: `SmartSCADA ${info.version} 已发布`,
+      message: `${editionInfo.displayName} ${info.version} 已发布`,
       detail: '是否现在下载更新？',
       buttons: ['下载', '稍后'], defaultId: 0,
     }).then(({ response }) => {

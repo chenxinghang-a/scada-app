@@ -210,7 +210,7 @@ function assessHealth(payload) {
   for (const [name, info] of Object.entries(inner)) {
     result.checks[name] = (info && typeof info === 'object') ? (info.status ?? null) : null;
   }
-  result.resolved = Object.values(inner).some(
+  result.resolved = (data.checks_resolved === true) || Object.values(inner).some(
     (info) => info && typeof info === 'object' && Boolean(info.last_check),
   );
 

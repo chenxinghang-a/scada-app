@@ -1,0 +1,70 @@
+{
+  "appId": "com.smartscada.real",
+  "productName": "SmartSCADA-Real",
+  "executableName": "SmartSCADA-Real",
+  "extraMetadata": {
+    "scadaEdition": "real"
+  },
+  "directories": {
+    "output": "release-real"
+  },
+  "files": [
+    "dist/**/*",
+    "electron/**/*",
+    "resources/**/*"
+  ],
+  "extraResources": [
+    {
+      "from": "backend/",
+      "to": "backend/",
+      "filter": [
+        "**/*",
+        "!**/*.log",
+        "!**/*.log.*",
+        "!logs/**",
+        "!_internal/logs/**",
+        "!exports/**",
+        "!_internal/exports/**",
+        "!data/**",
+        "!metrics/**",
+        "!_internal/metrics/**",
+        "!backups/**",
+        "!.env",
+        "!_internal/.env",
+        "!_internal/**/.env",
+        "!**/__pycache__/**",
+        "!**/*.pyc",
+        "!_internal/data/**",
+        "!_internal/backups/**",
+        "!src/**",
+        "!prev-*/**"
+      ]
+    }
+  ],
+  "win": {
+    "target": [
+      "nsis"
+    ],
+    "signAndEditExecutable": false
+  },
+  "nsis": {
+    "artifactName": "SmartSCADA-Real-Setup-${version}.${ext}",
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "SmartSCADA-Real",
+    "uninstallDisplayName": "SmartSCADA 真实版 (${version})",
+    "include": "electron/installer-check.nsh"
+  },
+  "forceCodeSigning": false,
+  "publish": [
+    {
+      "provider": "github",
+      "owner": "chenxinghang-a",
+      "repo": "scada-app",
+      "releaseType": "release",
+      "channel": "real"
+    }
+  ]
+}
